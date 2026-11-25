@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BoardProjectManifest",
+  "type": "object",
+  "required": [
+    "manifest_version",
+    "project_id",
+    "mcu",
+    "toolchain",
+    "eda_design",
+    "active_rig_binding"
+  ],
+  "properties": {
+    "manifest_version": {
+      "const": "1.0"
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mcu": {
+      "type": "object",
+      "required": [
+        "part_number",
+        "silicon_rev",
+        "package",
+        "device_id",
+        "svd_ref"
+      ],
+      "properties": {
+        "part_number": {
+          "type": "string",
+          "minLength": 1
+        },
+        "silicon_rev": {
+          "type": "string",
+          "minLength": 1
+        },
+        "package": {
+          "type": "string",
+          "minLength": 1
+        },
+        "device_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "svd_ref": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": true
+    },
+    "toolchain": {
+      "type": "object",
+      "required": [
+        "source_format",
+        "entry_file",
+        "compiler"
+      ],
+      "properties": {
+        "source_format": {
+          "const": "keil_uvprojx"
+        },
+        "entry_file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "compiler": {
+          "enum": [
+            "arm-none-eabi-gcc",
+            "armclang"
+          ]
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": true
+    },
+    "eda_design": {
+      "type": "object",
+      "required": [
+        "tool",
+        "design_revision"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string",
+          "minLength": 1
+        },
+        "design_revision": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": true
+    },
+    "active_rig_binding": {
+      "type": "object",
+      "required": [
+        "rig_id",
+        "connected_board_revision",
+        "board_serial",
+        "probe_type",
+        "uart_topology"
+      ],
+      "properties": {
+        "rig_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "connected_board_revision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "board_serial": {
+          "type": "string",
+          "minLength": 1
+        },
+        "probe_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "uart_topology": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

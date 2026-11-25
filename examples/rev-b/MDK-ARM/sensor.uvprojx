@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Project><SchemaVersion>2.1</SchemaVersion><Targets><Target>
+  <TargetName>RevB</TargetName><ToolsetName>ARM-ADS</ToolsetName>
+  <TargetOption><TargetCommonOption><Device>STM32F407VGT6</Device></TargetCommonOption>
+    <TargetArmAds><Cads><Optim>1</Optim><VariousControls>
+      <Define>BOARD_REV_B,SENSOR_RECONNECT</Define><IncludePath>../src</IncludePath>
+    </VariousControls></Cads></TargetArmAds>
+  </TargetOption><Groups><Group><GroupName>Sensor</GroupName><Files>
+    <File><FileName>sensor.c</FileName><FileType>1</FileType><FilePath>../src/sensor.c</FilePath></File>
+  </Files></Group></Groups>
+</Target></Targets></Project>

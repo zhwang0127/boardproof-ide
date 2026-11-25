@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<!-- Synthetic teaching register. Not a vendor description or a hardware address. -->
+<device><name>SIM_F4</name><peripherals><peripheral><name>SIM_SENSOR</name>
+<baseAddress>0x1000</baseAddress><registers><register><name>STATUS</name>
+<addressOffset>0x04</addressOffset><readAction>clear</readAction></register></registers>
+</peripheral></peripherals></device>

@@ -1,0 +1,1 @@
+"""BoardProof local rig service."""

@@ -1,0 +1,6 @@
+{
+  "build_id": "sensor-r1",
+  "symbols": [
+    "sensor_on_peer_ready"
+  ]
+}

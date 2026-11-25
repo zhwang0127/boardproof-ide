@@ -1,0 +1,28 @@
+{
+  "manifest_version": "1.0",
+  "project_id": "sensor-node-demo",
+  "mcu": {
+    "part_number": "STM32F407VGT6",
+    "silicon_rev": "SIM-Z",
+    "package": "LQFP100",
+    "device_id": "0x413",
+    "svd_ref": "packs/demo.svd#sha256:ba8711557659ca133de7fa2dc57cf325edb83db6d85852edf2df28333874acb4"
+  },
+  "toolchain": {
+    "source_format": "keil_uvprojx",
+    "entry_file": "MDK-ARM/sensor.uvprojx",
+    "compiler": "armclang",
+    "target": "RevB"
+  },
+  "eda_design": {
+    "tool": "kicad",
+    "design_revision": "Rev.B"
+  },
+  "active_rig_binding": {
+    "rig_id": "sim-bench-01",
+    "connected_board_revision": "Rev.B",
+    "board_serial": "SIM-0042",
+    "probe_type": "virtual",
+    "uart_topology": "simulated"
+  }
+}

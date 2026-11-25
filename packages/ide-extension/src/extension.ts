@@ -1,0 +1,94 @@
+import * as vscode from "vscode";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const execute = promisify(execFile);
+type Row = Record<string, unknown>;
+interface Workspace { cwd: string; port: number; python: string }
+
+function workspace(): Workspace {
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    if (!folder || !vscode.workspace.isTrusted) {
+        throw new Error("请打开并信任含 board-project.manifest.json 的工程目录。");
+    }
+    const config = vscode.workspace.getConfiguration("boardproof", folder.uri);
+    return {cwd: folder.uri.fsPath, port: config.get<number>("port", 43171),
+        python: config.get<string>("python", "python")};
+}
+
+async function call(w: Workspace, command: string, ...args: string[]): Promise<Row> {
+    const flags = command === "import-keil" ? [] : ["--port", String(w.port)];
+    try {
+        const reply = await execute(w.python, ["-m", "boardproof.cli", command, "--project", w.cwd, ...flags, ...args],
+            {cwd: w.cwd, env: {...process.env, PYTHONUTF8: "1"}, timeout: 20000, maxBuffer: 2 * 1024 * 1024});
+        return JSON.parse(reply.stdout);
+    } catch (error) {
+        const err = error as Error & {stderr?: string};
+        throw new Error(err.stderr?.trim() || err.message);
+    }
+}
+
+function escapeHtml(value: unknown): string {
+    const text = typeof value === "object" ? JSON.stringify(value) : String(value ?? "—");
+    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function table(labels: string[], rows: unknown[][]): string {
+    const heading = labels.map(x => "<th>" + escapeHtml(x) + "</th>").join("");
+    const body = rows.map(row => "<tr>" + row.map(x => "<td>" + escapeHtml(x) + "</td>").join("") + "</tr>").join("");
+    return "<table><thead><tr>" + heading + "</tr></thead><tbody>" + body + "</tbody></table>";
+}
+
+function show(title: string, data: Row): void {
+    const panel = vscode.window.createWebviewPanel("boardproof.bench", title, vscode.ViewColumn.Active,
+        {enableScripts: false, localResourceRoots: []});
+    const events = Array.isArray(data.events) ? data.events as Row[] : [];
+    const summary = Object.entries(data).filter(([key]) => key !== "events");
+    const timeline = events.length ? "<h2>事件记录</h2>" +
+        table(["事件", "通道", "台架时间 / ms", "类型", "值"], events.map(e => [e.id, e.channel, e.at_ms, e.kind, e.value])) : "";
+    panel.webview.html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+      <style>body{font:14px var(--vscode-font-family);max-width:940px;margin:32px auto;padding:0 20px}
+      h1{font-size:26px;font-weight:600}h2{font-size:18px;margin-top:26px}table{border-collapse:collapse;width:100%}
+      th,td{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid var(--vscode-panel-border);overflow-wrap:anywhere}
+      th{color:var(--vscode-descriptionForeground)}p{font:16px var(--vscode-editor-font-family)}</style></head>
+      <body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(data.verdict ?? data.rig_disposition ?? data.target)}</p>
+      ${timeline}<h2>详细信息</h2>${table(["字段", "值"], summary)}</body></html>`;
+}
+
+export function activate(context: vscode.ExtensionContext): void {
+    function register(name: string, action: (w: Workspace) => Promise<void>) {
+        context.subscriptions.push(vscode.commands.registerCommand("boardproof." + name, async () => {
+            try { await action(workspace()); }
+            catch (error) { await vscode.window.showErrorMessage("BoardProof · " + (error as Error).message); }
+        }));
+    }
+    register("health", async w => show("模拟台架状态", await call(w, "health")));
+    register("importKeil", async w => show("Keil 导入结果", await call(w, "import-keil")));
+    register("result", async w => {
+        const id = await vscode.window.showInputBox({prompt: "输入实验 run_id", value: context.workspaceState.get("lastRun")});
+        if (id?.trim()) { show("模拟实验证据", await call(w, "result", id.trim())); }
+    });
+    register("run", async w => {
+        const choice = await vscode.window.showQuickPick([
+            {label: "复现旧固件掉线", build: "baseline", fault: "none"},
+            {label: "验证候选修复", build: "candidate", fault: "none"},
+            {label: "负向对照 · 辅助通道回放", build: "candidate", fault: "aux_replay"}
+        ], {title: "Rev.B 模拟重连实验"});
+        if (!choice) { return; }
+        const args = ["--build", choice.build, "--fault", choice.fault];
+        if (choice.build === "candidate") {
+            const id = await vscode.window.showInputBox({prompt: "输入旧固件失败实验的 run_id",
+                value: context.workspaceState.get("baseline")});
+            if (!id?.trim()) { return; }
+            args.push("--evidence", id.trim());
+        }
+        const result = await call(w, "run", ...args);
+        await context.workspaceState.update("lastRun", result.run_id);
+        if (choice.build === "baseline" && result.verdict === "FIRMWARE_FAIL") {
+            await context.workspaceState.update("baseline", result.run_id);
+        }
+        show("模拟实验证据", result);
+    });
+}

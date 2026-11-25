@@ -1,0 +1,9 @@
+# Example entry in a Harness profile's plugin list.
+# Use the absolute path to the installed executable and your example project.
+- id: mcp-boardproof
+  name: '@deepseek-ai/dsh-mcp-client'
+  config:
+    serverName: boardproof
+    transport: stdio
+    command: boardproof
+    args: [mcp, --project, /absolute/path/to/examples/rev-b, --port, '43171']

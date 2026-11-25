@@ -1,0 +1,17 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "BoardProof · Rev.B",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/packages/ide-extension",
+        "${workspaceFolder}/examples/rev-b"
+      ],
+      "outFiles": [
+        "${workspaceFolder}/packages/ide-extension/out/**/*.js"
+      ]
+    }
+  ]
+}

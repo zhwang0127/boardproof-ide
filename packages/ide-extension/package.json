@@ -1,0 +1,66 @@
+{
+  "name": "boardproof-ide",
+  "displayName": "BoardProof IDE",
+  "publisher": "boardproof",
+  "version": "0.1.0",
+  "description": "Inspect simulated MCU bench runs and import Keil projects.",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "main": "./out/extension.js",
+  "categories": [
+    "Other"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "boardproof.health",
+        "title": "BoardProof: 查看台架状态"
+      },
+      {
+        "command": "boardproof.run",
+        "title": "BoardProof: 运行重连实验"
+      },
+      {
+        "command": "boardproof.result",
+        "title": "BoardProof: 查看实验证据"
+      },
+      {
+        "command": "boardproof.importKeil",
+        "title": "BoardProof: 导入 Keil 工程"
+      }
+    ],
+    "configuration": {
+      "title": "BoardProof",
+      "properties": {
+        "boardproof.python": {
+          "type": "string",
+          "default": "python",
+          "scope": "machine",
+          "description": "安装了 BoardProof 的 Python 解释器。"
+        },
+        "boardproof.port": {
+          "type": "integer",
+          "default": 43171,
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "本机模拟台架 gRPC 端口。"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "vscode:prepublish": "pnpm run compile"
+  },
+  "devDependencies": {
+    "@types/node": "20.17.30",
+    "@types/vscode": "1.85.0",
+    "typescript": "5.8.3"
+  }
+}

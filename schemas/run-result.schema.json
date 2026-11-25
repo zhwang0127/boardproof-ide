@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RunResult",
+  "type": "object",
+  "required": [
+    "run_id",
+    "domain",
+    "project_id",
+    "design_revision",
+    "expected_build_id",
+    "observed_build_id",
+    "manifest_sha256",
+    "request_digest",
+    "elf_sha256",
+    "flash_image_sha256",
+    "challenge",
+    "peer_ready_at",
+    "deadline_ms",
+    "events",
+    "channel_health",
+    "verdict",
+    "evidence_status",
+    "rig_disposition",
+    "reason"
+  ],
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "domain": {
+      "const": "simulation"
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "design_revision": {
+      "type": "string",
+      "minLength": 1
+    },
+    "expected_build_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "observed_build_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "manifest_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "request_digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "elf_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "flash_image_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "challenge": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "minItems": 3
+    },
+    "peer_ready_at": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "deadline_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "channel",
+          "at_ms",
+          "kind",
+          "value"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "channel": {
+            "type": "string",
+            "minLength": 1
+          },
+          "at_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value": {}
+        },
+        "additionalProperties": false
+      },
+      "minItems": 0
+    },
+    "channel_health": {
+      "type": "object",
+      "required": [
+        "report_out",
+        "aux_debug"
+      ],
+      "properties": {
+        "report_out": {
+          "type": "object",
+          "required": [
+            "daemon_ringbuffer_dropped_bytes",
+            "disconnect_events"
+          ],
+          "properties": {
+            "daemon_ringbuffer_dropped_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "disconnect_events": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "aux_debug": {
+          "type": "object",
+          "required": [
+            "daemon_ringbuffer_dropped_bytes",
+            "disconnect_events"
+          ],
+          "properties": {
+            "daemon_ringbuffer_dropped_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "disconnect_events": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "verdict": {
+      "enum": [
+        "PASS",
+        "FIRMWARE_FAIL",
+        "RIG_FAULT",
+        "INCONCLUSIVE",
+        "ACTIVE_IMAGE_MISMATCH"
+      ]
+    },
+    "evidence_status": {
+      "enum": [
+        "COMPLETE",
+        "PARTIAL",
+        "INSUFFICIENT"
+      ]
+    },
+    "rig_disposition": {
+      "enum": [
+        "READY",
+        "UNKNOWN_PAUSED",
+        "OFFLINE_MANUAL_INTERVENTION",
+        "DIRTY_NEEDS_RECOVERY"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false
+}

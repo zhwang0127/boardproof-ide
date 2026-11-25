@@ -1,2 +1,92 @@
-# boardproof-ide
-面向 MCU 板级开发的 AI 原生 IDE 原型，支持 Keil 工程导入、独立台架服务和可复验的传感器重连实验。
+# BoardProof IDE
+
+面向 MCU 板级开发的 AI 原生 IDE 原型。第一个可复验场景是 Rev.B 传感器在对端掉线重连后停止上报。VS Code 工作台和 DeepSeek Harness 的 MCP 工具共用一个本地台架服务。
+
+## 五分钟复现实验
+
+需要 Python 3.11+。在仓库根目录创建并激活虚拟环境，再安装项目。
+
+```sh
+python -m venv .venv
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+# macOS / Linux
+# source .venv/bin/activate
+python -m pip install -e .
+boardproof demo --project examples/rev-b
+```
+
+命令启动临时 gRPC 台架，先复现旧版本故障，再引用该轮的事件验证候选修复。输出中两个实验各有独立的 `run_id`、挑战序列、制品摘要、通道计数和事件时间线。示例的预期结果如下。
+
+| 实验 | 判定 | 依据 |
+| --- | --- | --- |
+| 旧固件 | `FIRMWARE_FAIL` | 对端就绪后经过 8,000 ms 虚拟时间，独立上报通道仍缺少挑战序列 |
+| 候选修复 | `PASS` | `report_out` 在期限内按序返回本轮的三个挑战值 |
+| 仅在辅助串口回放相同值 | `FIRMWARE_FAIL` | 事件来自 `aux_debug`，未满足上报出口的判定条件 |
+
+所有结果标记为 `domain: simulation`。台架使用独立身份文件、虚拟时钟和可注入故障的传感器模型。示例符号表与镜像是供模型解释的 JSON 制品，分别占用契约的 `elf_sha256` 和 `flash_image_sha256` 字段。示例 SVD 中的 `SIM_SENSOR` 是教学寄存器。实板固件、时序、寄存器地址须由实际工程和芯片资料验证。
+
+## 持久化运行与证据回查
+
+在第一个终端启动服务。状态保存在示例工程的 `.boardproof/` 下，也可用 `--state` 指定目录。
+
+```sh
+boardproof serve --project examples/rev-b
+```
+
+在同一虚拟环境的另一个终端运行以下命令。将 `BASELINE_RUN_ID` 替换为第一轮输出的 ID。
+
+```sh
+boardproof health --project examples/rev-b
+boardproof run --project examples/rev-b --build baseline --key first-observation
+boardproof run --project examples/rev-b --build candidate --evidence BASELINE_RUN_ID --key verify-fix
+boardproof run --project examples/rev-b --build candidate --evidence BASELINE_RUN_ID --fault aux_replay --key negative-control
+boardproof result BASELINE_RUN_ID --project examples/rev-b
+```
+
+相同幂等键与相同请求返回原实验。服务在受理时计算请求摘要，在同一 SQLite 事务中固定制品与新鲜挑战。候选实验需提供基线事件引用、时间窗以及两个假设与各自不同的预测。CLI 的 `--evidence` 使用示例场景的预设预测；MCP 接受调用方提交的完整门禁内容。
+
+模拟副作用依次持久化为 `INTENT_RECORDED → EXECUTING → CONFIRMED`。如果进程在 `EXECUTING` 阶段被强制终止，下次启动会保留原记录并将台架置为 `UNKNOWN_PAUSED`。需要继续演示时可用新的空 `--state` 目录建立独立的模拟台架。原目录保留供取证。
+
+## VS Code 与 Keil
+
+1. 执行 `boardproof import-keil --project examples/rev-b`，生成工程根目录的 `compile_commands.json`。入口和目标名取自 Manifest。导入器读取 STM32F4 目标、文件组、宏、头文件路径，以及工程中存在的优化、scatter 和 Flash 驱动字段。语义索引支持 armclang 和 Arm GCC，对于有局部选项的文件会返回待核对项。
+2. 在 `packages/ide-extension` 执行 `pnpm install --frozen-lockfile` 与 `pnpm run compile`。开发环境使用 Node.js 24 和 pnpm 11。
+3. 用 VS Code 打开本仓库，按 F5 启动 **BoardProof · Rev.B**。在扩展开发窗口的用户设置中将 `boardproof.python` 指向第一个步骤使用的虚拟环境解释器。保持上节的 Daemon 运行。
+4. 在命令面板输入 `BoardProof`。可导入 Keil 工程、查看台架状态、提交重连实验，或按 ID 打开只读事件时间线。
+
+## DeepSeek Harness 与资料查询
+
+`boardproof mcp --project examples/rev-b` 通过 stdio 提供 MCP 服务。它和工作台一样连接本机 `127.0.0.1:43171` 的 Daemon。把示例配置中的工程路径和可执行文件改为本机绝对路径，再加入 Harness 的 MCP 客户端配置。[配置示例](packages/harness-plugins/deepseek-client.yaml) · [DeepSeek Harness 客户端文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/mcp/mcp-client/README.md)
+
+| 工具 | 功能 |
+| --- | --- |
+| `project_context` | 组合嵌入式工程规则、实时工程与台架信息、按症状选择的排查剧本 |
+| `query_register_svd` | 校验资料摘要，返回显式寄存器地址、读副作用、来源、版本、缺项与冲突 |
+| `inspect_rig_health` | 查看板卡版本、序列号、设备标识与占用状态 |
+| `prepare_scenario` / `submit_scenario` | 计算本地制品摘要、校验门禁并提交实验 |
+| `get_run_result` | 返回阶段、事件及独立的 verdict、evidence_status 和 rig_disposition |
+
+```sh
+boardproof svd --project examples/rev-b SIM_SENSOR STATUS
+boardproof stack path/to/compiler-output.su
+```
+
+栈报告分开列出函数栈帧、运行时最低剩余栈和静态可证上界。只有单个编译器 `.su` 文件时，上界保持 `null`，并列出调用图、中断嵌套和动态栈缺口。
+
+## 验证与实现范围
+
+```sh
+python -m unittest discover -s tests/hil-acceptance -v
+```
+
+测试覆盖规格书六种注入场景，包括基线与候选、两类通道断开、子进程强杀后的零重放，以及辅助串口回放的负向对照。另有身份冲突、并发幂等、窗口超时、门禁引用、Keil 导入、SVD 来源、栈缺口和官方 MCP 客户端集成测试。[测试代码](tests/hil-acceptance/test_reconnect.py)
+
+| 层 | 已实现 | 后续里程碑 |
+| --- | --- | --- |
+| 工作台 | TypeScript 扩展、Keil 导入、台架状态、实验和事件视图 | 完整链接下载、调试桥接、PCB 高亮与人工回执 |
+| AI 编排 | Harness MCP 客户端配置、工具服务、分层上下文和事件级门禁 | 真实模型会话验收、诊断构建 Diff、HITL 挂起和恢复 |
+| 工程资料 | Manifest、直接 SVD 定义查询、GCC 函数栈帧报告 | KiCad 网络与坐标索引、手册/勘误检索、内存分区和调用图 |
+| 台架 | 回环 gRPC、模拟设备、崩溃恢复、持久化证据与三维判定 | ST-Link/UART/电源适配、流式采集、取证冻结和六轮实板 HIL |
+
+[示例工程](examples/rev-b) · [数据契约](schemas) · [工作台](packages/ide-extension) · [台架服务](packages/hardware-daemon) · [资料引擎](packages/knowledge-engine)

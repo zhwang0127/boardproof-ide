@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "boardproof-ide"
+version = "0.1.0"
+description = "Evidence-driven MCU board development workbench"
+requires-python = ">=3.11"
+dependencies = ["grpcio>=1.62,<2", "protobuf>=5,<8", "jsonschema>=4.21,<5", "mcp>=1.12,<2"]
+
+[project.scripts]
+boardproof = "boardproof.cli:main"
+
+[tool.setuptools]
+packages = ["boardproof", "boardproof_knowledge", "boardproof_harness", "boardproof_contracts", "boardproof_playbooks"]
+package-dir = {boardproof = "packages/hardware-daemon/boardproof", boardproof_knowledge = "packages/knowledge-engine/boardproof_knowledge", boardproof_harness = "packages/harness-plugins/boardproof_harness", boardproof_contracts = "schemas", boardproof_playbooks = "playbooks"}
+
+[tool.setuptools.package-data]
+boardproof_contracts = ["*.json", "*.proto"]
+boardproof_playbooks = ["*.md"]

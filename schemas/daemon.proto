@@ -1,0 +1,10 @@
+syntax = "proto3";
+package boardproof.v1;
+import "google/protobuf/wrappers.proto";
+
+// UTF-8 JSON in StringValue keeps the JSON Schemas authoritative for both clients.
+service Bench {
+  rpc SubmitScenario(google.protobuf.StringValue) returns (google.protobuf.StringValue);
+  rpc GetRunResult(google.protobuf.StringValue) returns (google.protobuf.StringValue);
+  rpc InspectRigHealth(google.protobuf.StringValue) returns (google.protobuf.StringValue);
+}
