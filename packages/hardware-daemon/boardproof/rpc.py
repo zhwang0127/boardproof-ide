@@ -38,6 +38,7 @@ def serve(engine, port):
     pool = ThreadPoolExecutor(4)
     server = grpc.server(pool, options=[("grpc.so_reuseport", 0)])
     routes = {"SubmitScenario": wrap(engine.submit), "GetRunResult": wrap(lambda p: engine.get(p["run_id"])),
+              "GetRunEvidence": wrap(lambda p: engine.evidence(p["run_id"], p["project_id"])),
               "InspectRigHealth": wrap(lambda _: engine.health())}
     server.add_generic_rpc_handlers((grpc.method_handlers_generic_handler(SERVICE, routes),))
     try:

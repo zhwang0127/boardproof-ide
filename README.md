@@ -26,6 +26,21 @@ boardproof demo --project examples/rev-b
 
 所有结果标记为 `domain: simulation`。台架使用独立身份文件、虚拟时钟和可注入故障的传感器模型。示例符号表与镜像是供模型解释的 JSON 制品，分别占用契约的 `elf_sha256` 和 `flash_image_sha256` 字段。示例 SVD 中的 `SIM_SENSOR` 是教学寄存器。实板固件、时序、寄存器地址须由实际工程和芯片资料验证。
 
+## 导出与离线复核
+
+要保留一次演示的完整实验记录，在运行时指定证据文件。下面的第二条命令可在 Daemon 退出后、或在另一台安装了 BoardProof 的机器上执行。
+
+```sh
+boardproof demo --project examples/rev-b --evidence-out reconnect.boardproof.json
+boardproof verify-evidence reconnect.boardproof.json
+```
+
+复核会列出候选实验和它引用的失败实验。对于正常完成的记录，工具校验固定的模拟制品、Manifest、提交请求、台架身份、启动挑战与动作日志，再根据原始通道事件和时间窗重算判定。一次演示预期得到整体 `VERIFIED`，其中旧版的判定为 `FIRMWARE_FAIL`，候选为 `PASS`。可加 `--expect-sha256 DIGEST` 与另行保存的导出摘要核对。文件内的摘要用于检查内容一致性，来源认证需要独立的可信摘要。
+
+旧版 Daemon 保存在 SQLite 中的实验仍可导出。缺少原始请求或因进程中断而无法重算的记录会得到 `PARTIAL`，具体原因在 `gaps` 中。记录内容或摘要不一致时，命令以非零状态退出。未导出的临时演示数据库在退出时会删除。
+
+VS Code 命令面板提供 **BoardProof: 导出实验证据** 和 **BoardProof: 离线复核实验证据**。也可以在资源管理器中右键 `*.boardproof.json` 打开复核结果。
+
 ## 持久化运行与证据回查
 
 在第一个终端启动服务。状态保存在示例工程的 `.boardproof/` 下，也可用 `--state` 指定目录。
@@ -42,6 +57,7 @@ boardproof run --project examples/rev-b --build baseline --key first-observation
 boardproof run --project examples/rev-b --build candidate --evidence BASELINE_RUN_ID --key verify-fix
 boardproof run --project examples/rev-b --build candidate --evidence BASELINE_RUN_ID --fault aux_replay --key negative-control
 boardproof result BASELINE_RUN_ID --project examples/rev-b
+boardproof export-run CANDIDATE_RUN_ID --project examples/rev-b --output candidate.boardproof.json
 ```
 
 相同幂等键与相同请求返回原实验。服务在受理时计算请求摘要，在同一 SQLite 事务中固定制品与新鲜挑战。候选实验需提供基线事件引用、时间窗以及两个假设与各自不同的预测。CLI 的 `--evidence` 使用示例场景的预设预测；MCP 接受调用方提交的完整门禁内容。
@@ -78,6 +94,7 @@ Get-Content -LiteralPath $build.receipt
 | `inspect_rig_health` | 查看板卡版本、序列号、设备标识与占用状态 |
 | `prepare_scenario` / `submit_scenario` | 计算本地制品摘要、校验门禁并提交实验 |
 | `get_run_result` | 返回阶段、事件及独立的 verdict、evidence_status 和 rig_disposition |
+| `verify_run_evidence` | 读取已完成实验及其引用，回传复核摘要、各轮判定与缺口 |
 
 ```sh
 boardproof svd --project examples/rev-b SIM_SENSOR STATUS
@@ -100,6 +117,6 @@ python -m unittest discover -s tests/firmware-build -v
 | 工作台 | TypeScript 扩展、Keil 导入与 AC6 编译链接、产物回查、台架状态和事件视图 | 实板下载、调试桥接、PCB 高亮与人工回执 |
 | AI 编排 | Harness MCP 客户端配置、工具服务、分层上下文和事件级门禁 | 真实模型会话验收、诊断构建 Diff、HITL 挂起和恢复 |
 | 工程资料 | Manifest、SVD 查询、armlink 内存区域和 GCC 函数栈帧报告 | KiCad 网络与坐标索引、手册/勘误检索和调用图 |
-| 台架 | 回环 gRPC、模拟设备、崩溃恢复、持久化证据与三维判定 | ST-Link/UART/电源适配、流式采集、取证冻结和六轮实板 HIL |
+| 台架 | 回环 gRPC、模拟设备、崩溃恢复、可离线复核的实验证据与三维判定 | ST-Link/UART/电源适配、流式采集、取证冻结和六轮实板 HIL |
 
 [示例工程](examples/rev-b) · [数据契约](schemas) · [工作台](packages/ide-extension) · [台架服务](packages/hardware-daemon) · [资料引擎](packages/knowledge-engine)

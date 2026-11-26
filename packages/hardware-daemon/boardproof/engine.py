@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import secrets
@@ -9,8 +10,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from boardproof_harness.policy import check_gate
-from .project import canonical, digest, validate
-from .simulator import Capture, VirtualBench, judge, precheck
+from .project import canonical, digest, identity_conflicts, validate
+from .simulator import Capture, RECONNECT_WINDOW_MS, VirtualBench, judge, precheck
 
 
 class Conflict(RuntimeError):
@@ -63,6 +64,8 @@ class Engine:
                 CREATE TRIGGER IF NOT EXISTS immutable_artifacts BEFORE UPDATE ON artifacts
                     BEGIN SELECT RAISE(ABORT, 'immutable artifact'); END;
                 CREATE TABLE IF NOT EXISTS actions(seq INTEGER PRIMARY KEY, run_id TEXT, phase TEXT);
+                CREATE TABLE IF NOT EXISTS run_inputs(run_id TEXT PRIMARY KEY, snapshot TEXT NOT NULL,
+                                                      completion TEXT);
             """)
             identity = canonical(self.bench.identity).decode()
             with self.db:
@@ -88,17 +91,13 @@ class Engine:
                                      (run,)).fetchone()
             disposition = "UNKNOWN_PAUSED" if action == ("EXECUTING",) else "DIRTY_NEEDS_RECOVERY"
             self._finish(run, json.loads(data), ("INCONCLUSIVE", "PARTIAL", disposition,
-                                                  "Daemon stopped before a terminal result; action not replayed"))
+                                                  "Daemon stopped before a terminal result; action not replayed"),
+                         completion="daemon_restart")
 
     def health(self):
         m, observed = self.project.manifest, self.bench.identity
         binding, revision = m["active_rig_binding"], m["eda_design"]["design_revision"]
-        checks = {"manifest.board_revision": (revision, binding["connected_board_revision"]),
-                  "rig.board_revision": (revision, observed.get("board_revision")),
-                  "rig.board_serial": (binding["board_serial"], observed.get("board_serial")),
-                  "rig.rig_id": (binding["rig_id"], observed.get("rig_id")),
-                  "probe.device_id": (m["mcu"]["device_id"], observed.get("device_id"))}
-        conflicts = [{"field": k, "expected": a, "observed": b} for k, (a, b) in checks.items() if a != b]
+        conflicts = identity_conflicts(m, observed)
         with self.lock:
             active = self.db.execute("SELECT id FROM runs WHERE phase!='DONE'").fetchone()
             disposition = self.db.execute("SELECT disposition FROM rig").fetchone()[0]
@@ -140,12 +139,36 @@ class Engine:
                           expected_build_id=json.loads(symbols)["build_id"], observed_build_id=None,
                           elf_sha256=request["elf_sha256"], flash_image_sha256=request["flash_image_sha256"],
                           request_digest=checksum, challenge=secrets.SystemRandom().sample(range(1, 65536), 3),
-                          peer_ready_at=None, deadline_ms=8000, events=[], channel_health=Capture().health)
+                          peer_ready_at=None, deadline_ms=RECONNECT_WINDOW_MS, events=[], channel_health=Capture().health)
             self.db.execute("INSERT INTO runs VALUES(?,?,?,'ACCEPTED',?)",
                             (run, request["idempotency_key"], checksum, json.dumps(result)))
+            nonce = secrets.token_hex(16)
+            snapshot = {"request": request, "manifest": self.project.manifest,
+                        "rig_identity": self.bench.identity, "boot_nonce": nonce}
+            self.db.execute("INSERT INTO run_inputs(run_id,snapshot) VALUES(?,?)",
+                            (run, json.dumps(snapshot)))
             self.db.commit()
-            self.worker.submit(self._execute, run, request["fault"], result)
+            self.worker.submit(self._execute, run, request["fault"], result, nonce)
             return {"run_id": run}
+
+    def evidence(self, run, project_id):
+        with self.lock:
+            result = self.get(run)
+            if result["project_id"] != project_id:
+                raise ValueError("Run belongs to a different project")
+            if result.pop("phase") != "DONE":
+                raise Conflict("Run is still active; evidence is available after completion")
+            row = self.db.execute("SELECT snapshot,completion FROM run_inputs WHERE run_id=?", (run,)).fetchone()
+            actions = [r[0] for r in self.db.execute("SELECT phase FROM actions WHERE run_id=? ORDER BY seq", (run,))]
+            artifacts = {}
+            for sha in {result["elf_sha256"], result["flash_image_sha256"]}:
+                blob = self.db.execute("SELECT contents FROM artifacts WHERE digest=?", (sha,)).fetchone()
+                if blob is None:
+                    raise ValueError(f"Pinned artifact missing: {sha}")
+                artifacts[sha] = base64.b64encode(blob[0]).decode("ascii")
+            return {"record": {"result": result, "inputs": json.loads(row[0]) if row else None,
+                               "completion": row[1] if row else "legacy", "actions": actions},
+                    "artifacts": artifacts}
 
     def _checkpoint(self, run, phase, result):
         self.db.execute("UPDATE runs SET phase=?,data=? WHERE id=?", (phase, json.dumps(result), run))
@@ -155,21 +178,22 @@ class Engine:
             self.db.execute("INSERT INTO actions(run_id,phase) VALUES(?,?)", (run, phase))
             self._checkpoint(run, phase, result)
 
-    def _finish(self, run, result, outcome):
+    def _finish(self, run, result, outcome, completion):
         result.update(zip(("verdict", "evidence_status", "rig_disposition", "reason"), outcome))
         validate("run-result", result)
         self._checkpoint(run, "DONE", result)
+        self.db.execute("UPDATE run_inputs SET completion=? WHERE run_id=?", (completion, run))
         self.db.execute("UPDATE rig SET disposition=?", (result["rig_disposition"],))
 
-    def _execute(self, run, fault, result):
+    def _execute(self, run, fault, result, nonce):
         capture = Capture()
         result.update(events=capture.events, channel_health=capture.health)
+        completion = "capture"
         try:
             with self.lock, self.db:
                 image = self.db.execute("SELECT contents FROM artifacts WHERE digest=?",
                                         (result["flash_image_sha256"],)).fetchone()[0]
                 self._checkpoint(run, "PRECHECK", result)
-            nonce = secrets.token_hex(16)
             self.bench.boot(image, nonce, fault, capture)
             result["observed_build_id"], outcome = precheck(capture, nonce, result["expected_build_id"])
             if outcome is None:
@@ -177,10 +201,10 @@ class Engine:
                 self._action(run, "EXECUTING", result)
                 self.bench.reconnect(image, result["challenge"], fault, capture)
                 self._action(run, "CONFIRMED", result)
-                result["peer_ready_at"] = next((e["at_ms"] for e in capture.events
-                                               if e["kind"] == "peer_ready" and e["channel"] == "rig"), None)
+                result["peer_ready_at"] = capture.peer_ready_at
                 outcome = judge(capture, result["challenge"], result["peer_ready_at"], result["deadline_ms"])
         except Exception as exc:
+            completion = "adapter_error"
             outcome = ("INCONCLUSIVE", "PARTIAL", "UNKNOWN_PAUSED", f"Adapter error: {exc}")
         with self.lock, self.db:
-            self._finish(run, result, outcome)
+            self._finish(run, result, outcome, completion)

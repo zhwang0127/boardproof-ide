@@ -27,6 +27,17 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
 
 
+def identity_conflicts(manifest, observed):
+    binding = manifest["active_rig_binding"]
+    revision = manifest["eda_design"]["design_revision"]
+    checks = {"manifest.board_revision": (revision, binding["connected_board_revision"]),
+              "rig.board_revision": (revision, observed.get("board_revision")),
+              "rig.board_serial": (binding["board_serial"], observed.get("board_serial")),
+              "rig.rig_id": (binding["rig_id"], observed.get("rig_id")),
+              "probe.device_id": (manifest["mcu"]["device_id"], observed.get("device_id"))}
+    return [{"field": field, "expected": a, "observed": b} for field, (a, b) in checks.items() if a != b]
+
+
 class Project:
     def __init__(self, directory):
         self.root = Path(directory).resolve()

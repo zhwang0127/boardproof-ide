@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BoardProof simulation evidence v1",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "boardproof.simulation-evidence/v1"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "root_run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runs": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "result": {
+                "type": "object"
+              },
+              "inputs": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "request": {
+                        "type": "object"
+                      },
+                      "manifest": {
+                        "type": "object"
+                      },
+                      "rig_identity": {
+                        "type": "object"
+                      },
+                      "boot_nonce": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{32}$"
+                      }
+                    },
+                    "required": [
+                      "request",
+                      "manifest",
+                      "rig_identity",
+                      "boot_nonce"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "completion": {
+                "enum": [
+                  "capture",
+                  "daemon_restart",
+                  "adapter_error",
+                  "legacy"
+                ]
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "INTENT_RECORDED",
+                    "EXECUTING",
+                    "CONFIRMED"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "result",
+              "inputs",
+              "completion",
+              "actions"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "artifacts": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "root_run_id",
+        "runs",
+        "artifacts"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "format",
+    "sha256",
+    "payload"
+  ],
+  "additionalProperties": false
+}

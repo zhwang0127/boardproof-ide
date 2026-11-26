@@ -1,25 +1,27 @@
 import * as vscode from "vscode";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { tmpdir } from "node:os";
 
 const execute = promisify(execFile);
 type Row = Record<string, unknown>;
 interface Workspace { cwd: string; port: number; python: string; keilRoot: string }
 
-function workspace(): Workspace {
+function workspace(verifyFileOnly = false): Workspace {
     const folder = vscode.workspace.workspaceFolders?.[0];
-    if (!folder || !vscode.workspace.isTrusted) {
+    if ((!folder && !verifyFileOnly) || !vscode.workspace.isTrusted) {
         throw new Error("请打开并信任含 board-project.manifest.json 的工程目录。");
     }
-    const config = vscode.workspace.getConfiguration("boardproof", folder.uri);
-    return {cwd: folder.uri.fsPath, port: config.get<number>("port", 43171),
+    const config = vscode.workspace.getConfiguration("boardproof", folder?.uri);
+    return {cwd: folder?.uri.fsPath ?? tmpdir(), port: config.get<number>("port", 43171),
         python: config.get<string>("python", "python"), keilRoot: config.get<string>("keilRoot", "")};
 }
 
 async function call(w: Workspace, command: string, ...args: string[]): Promise<Row> {
-    const flags = ["health", "result", "run"].includes(command) ? ["--port", String(w.port)] : [];
+    const project = command === "verify-evidence" ? [] : ["--project", w.cwd];
+    const flags = ["health", "result", "run", "export-run"].includes(command) ? ["--port", String(w.port)] : [];
     try {
-        const reply = await execute(w.python, ["-m", "boardproof.cli", command, "--project", w.cwd, ...flags, ...args],
+        const reply = await execute(w.python, ["-m", "boardproof.cli", command, ...project, ...flags, ...args],
             {cwd: w.cwd, env: {...process.env, PYTHONUTF8: "1"}, timeout: command === "build" ? 0 : 20000,
                 maxBuffer: 2 * 1024 * 1024});
         return JSON.parse(reply.stdout);
@@ -46,7 +48,10 @@ function show(title: string, data: Row): void {
     const panel = vscode.window.createWebviewPanel("boardproof.bench", title, vscode.ViewColumn.Active,
         {enableScripts: false, localResourceRoots: [], enableCommandUris: buildDir ? ["vscode.open"] : false});
     const events = Array.isArray(data.events) ? data.events as Row[] : [];
-    const summary = Object.entries(data).filter(([key]) => !["events", "regions", "artifacts"].includes(key));
+    const summary = Object.entries(data).filter(([key]) => !["events", "regions", "artifacts", "runs"].includes(key));
+    const runs = Array.isArray(data.runs) ? data.runs as Row[] : [];
+    const evidence = runs.length ? "<h2>实验复核</h2>" +
+        table(["实验 ID", "实验判定", "复核结果"], runs.map(r => [r.run_id, r.verdict, r.check])) : "";
     let buildDetails = "";
     if (buildDir) {
         const regions = (data.regions ?? []) as Row[];
@@ -69,14 +74,14 @@ function show(title: string, data: Row): void {
       h1{font-size:26px;font-weight:600}h2{font-size:18px;margin-top:26px}table{border-collapse:collapse;width:100%}
       th,td{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid var(--vscode-panel-border);overflow-wrap:anywhere}
       th{color:var(--vscode-descriptionForeground)}p{font:16px var(--vscode-editor-font-family)}</style></head>
-      <body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(data.verdict ?? data.rig_disposition ?? data.target)}</p>
-      ${buildDetails}${timeline}<h2>详细信息</h2>${table(["字段", "值"], summary)}</body></html>`;
+      <body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(data.verification ?? data.verdict ?? data.rig_disposition ?? data.target)}</p>
+      ${buildDetails}${timeline}${evidence}<h2>详细信息</h2>${table(["字段", "值"], summary)}</body></html>`;
 }
 
 export function activate(context: vscode.ExtensionContext): void {
-    function register(name: string, action: (w: Workspace) => Promise<void>) {
-        context.subscriptions.push(vscode.commands.registerCommand("boardproof." + name, async () => {
-            try { await action(workspace()); }
+    function register(name: string, action: (w: Workspace, file?: vscode.Uri) => Promise<void>) {
+        context.subscriptions.push(vscode.commands.registerCommand("boardproof." + name, async (file?: vscode.Uri) => {
+            try { await action(workspace(name === "verifyEvidence"), file); }
             catch (error) { await vscode.window.showErrorMessage("BoardProof · " + (error as Error).message); }
         }));
     }
@@ -92,6 +97,21 @@ export function activate(context: vscode.ExtensionContext): void {
     register("result", async w => {
         const id = await vscode.window.showInputBox({prompt: "输入实验 run_id", value: context.workspaceState.get("lastRun")});
         if (id?.trim()) { show("模拟实验证据", await call(w, "result", id.trim())); }
+    });
+    register("exportEvidence", async w => {
+        const id = await vscode.window.showInputBox({prompt: "要导出的实验 run_id",
+            value: context.workspaceState.get("lastRun"),
+            validateInput: value => /^[0-9a-f]{32}$/.test(value.trim()) ? undefined : "请输入 32 位实验 ID"});
+        if (!id) { return; }
+        const runId = id.trim();
+        const target = await vscode.window.showSaveDialog({saveLabel: "导出证据",
+            defaultUri: vscode.Uri.joinPath(vscode.Uri.file(w.cwd), runId + ".boardproof.json")});
+        if (target) { show("实验导出结果", await call(w, "export-run", runId, "--output", target.fsPath)); }
+    });
+    register("verifyEvidence", async (w, file) => {
+        const target = file ?? (await vscode.window.showOpenDialog({canSelectMany: false,
+            openLabel: "离线复核", filters: {"实验证据": ["json"]}}))?.[0];
+        if (target) { show("实验证据复核结果", await call(w, "verify-evidence", target.fsPath)); }
     });
     register("run", async w => {
         const choice = await vscode.window.showQuickPick([

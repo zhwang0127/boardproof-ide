@@ -2,6 +2,8 @@
 import json
 from dataclasses import dataclass, field
 
+RECONNECT_WINDOW_MS = 8000
+
 
 @dataclass
 class Capture:
@@ -13,6 +15,10 @@ class Capture:
     def add(self, channel, at_ms, kind, value=None):
         self.events.append(dict(id=f"e{len(self.events) + 1}", channel=channel,
                                 at_ms=at_ms, kind=kind, value=value))
+
+    @property
+    def peer_ready_at(self):
+        return next((e["at_ms"] for e in self.events if e["channel"] == "rig" and e["kind"] == "peer_ready"), None)
 
 
 class VirtualBench:
@@ -31,7 +37,8 @@ class VirtualBench:
     def reconnect(self, image, sequence, fault, capture):
         if self.after_power:
             self.after_power()
-        capture.add("rig", 100, "peer_ready")
+        peer_ready_at = 100
+        capture.add("rig", peer_ready_at, "peer_ready")
         capture.health["aux_debug"]["daemon_ringbuffer_dropped_bytes"] = 24
         if fault in {"bridge_disconnect", "cdc_disconnect"}:
             capture.health["report_out"]["disconnect_events"] += 1
@@ -44,7 +51,7 @@ class VirtualBench:
         elif json.loads(image)["resubscribe"]:
             for i, value in enumerate(sequence):
                 capture.add("report_out", 120 + i, "sample", value)
-        capture.add("rig", 8100, "capture_closed")
+        capture.add("rig", peer_ready_at + RECONNECT_WINDOW_MS, "capture_closed")
 
 
 def precheck(capture, nonce, expected):

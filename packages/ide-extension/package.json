@@ -31,6 +31,14 @@
         "title": "BoardProof: 查看实验证据"
       },
       {
+        "command": "boardproof.exportEvidence",
+        "title": "BoardProof: 导出实验证据"
+      },
+      {
+        "command": "boardproof.verifyEvidence",
+        "title": "BoardProof: 离线复核实验证据"
+      },
+      {
         "command": "boardproof.importKeil",
         "title": "BoardProof: 导入 Keil 工程"
       },
@@ -39,6 +47,14 @@
         "title": "BoardProof: 构建 Keil 固件"
       }
     ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "boardproof.verifyEvidence",
+          "when": "resourceScheme == file && resourceFilename =~ /\\.boardproof\\.json$/"
+        }
+      ]
+    },
     "configuration": {
       "title": "BoardProof",
       "properties": {

@@ -13,6 +13,7 @@ from boardproof_harness.policy import example_gate
 from boardproof_knowledge.readers import import_keil, query_svd, stack_report
 from .build import build_firmware
 from .engine import Conflict, Engine
+from .evidence import export_file, verify
 from .project import Project
 from .rpc import Client, serve
 
@@ -26,6 +27,8 @@ def run_build(project, client, build, fault, key, evidence=None):
 
 
 def run(args):
+    if args.command == "verify-evidence":
+        return verify(json.loads(Path(args.file).read_text("utf-8")), args.expect_sha256)
     if args.command == "stack":
         return stack_report(args.file)
     project = Project(args.project)
@@ -42,7 +45,10 @@ def run(args):
             client = Client(port)
             old = run_build(project, client, "baseline", "none", "demo-baseline")
             fixed = run_build(project, client, "candidate", "none", "demo-candidate", old["run_id"])
-            return {"domain": "simulation", "baseline": old, "candidate": fixed}
+            result = {"domain": "simulation", "baseline": old, "candidate": fixed}
+            if args.evidence_out:
+                result["evidence"] = export_file(client, project.manifest["project_id"], fixed["run_id"], args.evidence_out)
+            return result
     if args.command == "serve":
         state = Path(args.state) if args.state else project.path(".boardproof")
         with closing(Engine(project, state)) as engine, serve(engine, args.port) as port:
@@ -53,6 +59,8 @@ def run(args):
                 pass
         return
     client = Client(args.port)
+    if args.command == "export-run":
+        return export_file(client, project.manifest["project_id"], args.run_id, args.output)
     if args.command == "mcp":
         from .mcp_server import start
         return start(project, client)
@@ -67,20 +75,27 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(prog="boardproof")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("demo", "serve", "mcp", "health", "run", "result", "import-keil", "build", "svd", "stack"):
+    for name in ("demo", "serve", "mcp", "health", "run", "result", "import-keil", "build", "svd", "stack",
+                 "export-run", "verify-evidence"):
         p = sub.add_parser(name)
-        if name == "stack":
+        if name in {"stack", "verify-evidence"}:
             p.add_argument("file")
+            if name == "verify-evidence":
+                p.add_argument("--expect-sha256", help="Compare to a previously recorded evidence digest")
             continue
         p.add_argument("--project", default=".")
         if name == "build":
             p.add_argument("--keil-root", help="MDK installation containing UV4/ and ARM/")
-        if name in {"serve", "mcp", "health", "run", "result"}:
+        if name == "demo":
+            p.add_argument("--evidence-out", help="Export the candidate and referenced baseline to this JSON file")
+        if name in {"serve", "mcp", "health", "run", "result", "export-run"}:
             p.add_argument("--port", default=43171, type=int)
         if name == "serve":
             p.add_argument("--state")
-        if name == "result":
+        if name in {"result", "export-run"}:
             p.add_argument("run_id")
+        if name == "export-run":
+            p.add_argument("--output", required=True, help="Destination JSON file")
         if name == "svd":
             p.add_argument("peripheral")
             p.add_argument("register")

@@ -14,6 +14,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from boardproof.engine import Engine, Conflict
+from boardproof.evidence import collect, verify
 from boardproof.project import Project
 from boardproof.rpc import Client, serve
 from boardproof.simulator import Capture, VirtualBench, judge, precheck
@@ -147,6 +148,9 @@ class ReconnectTests(unittest.TestCase):
                 self.client.wait(receipt["run_id"])
                 response = await session.call_tool("get_run_result", receipt)
                 self.assertEqual(json.loads(response.content[0].text)["verdict"], "FIRMWARE_FAIL")
+                checked = await session.call_tool("verify_run_evidence", receipt)
+                self.assertFalse(checked.isError)
+                self.assertEqual(json.loads(checked.content[0].text)["verification"], "VERIFIED")
         asyncio.run(check())
 
 
@@ -175,6 +179,11 @@ class RecoveryTests(unittest.TestCase):
                     self.assertEqual(result["rig_disposition"], "UNKNOWN_PAUSED")
                     self.assertEqual(result["verdict"], "INCONCLUSIVE")
                     self.assertEqual(counter.read_bytes(), b"1\n")
+                    with serve(engine, 0) as port:
+                        proof = collect(Client(port), project.manifest["project_id"], receipt["run_id"])
+                        self.assertEqual(verify(proof)["verification"], "PARTIAL")
+                        self.assertEqual(proof["payload"]["runs"][receipt["run_id"]]["actions"],
+                                         ["INTENT_RECORDED", "EXECUTING"])
                     with self.assertRaises(Conflict):
                         engine.submit(project.request("baseline", "none", "new"))
 

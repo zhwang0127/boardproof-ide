@@ -2,6 +2,7 @@ from mcp.server.fastmcp import FastMCP
 
 from boardproof_harness.policy import RULES, context
 from boardproof_knowledge.readers import query_svd
+from .evidence import collect, verify
 
 
 def start(project, client):
@@ -23,6 +24,11 @@ def start(project, client):
         """Read phase, evidence, channel counters and a completed run's verdict."""
         client.project_health(project)
         return client.call("GetRunResult", {"run_id": run_id})
+
+    @server.tool()
+    def verify_run_evidence(run_id: str) -> dict:
+        """Recheck a completed simulated run and its cited baselines from pinned records."""
+        return verify(collect(client, project.manifest["project_id"], run_id))
 
     @server.tool()
     def prepare_scenario(build: str, fault: str, idempotency_key: str, gate: dict | None = None) -> dict:
