@@ -82,7 +82,9 @@ class FirmwareBuildTests(unittest.TestCase):
             with patch("boardproof.build.run_tool", return_value=subprocess.CompletedProcess([], status)), \
                     self.assertRaises(ValueError):
                 build_firmware(self.project)
-        self.assertEqual(list(self.source.glob(".boardproof/builds/*/build.json")), [Path(first["receipt"])])
+        receipts = list(self.source.glob(".boardproof/builds/*/build.json"))
+        self.assertEqual(len(receipts), 1)
+        self.assertTrue(receipts[0].samefile(first["receipt"]))
         self.assertEqual(self.entry.read_bytes(), self.original)
         self.assertFalse(list(self.entry.parent.glob(".boardproof-*.uvprojx")))
 
