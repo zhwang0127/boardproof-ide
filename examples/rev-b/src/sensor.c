@@ -1,10 +1,4 @@
-/* Minimal translation unit for the Rev.B import example. */
-#include <stdbool.h>
-
-struct sensor_link {
-    bool peer_ready;
-    bool subscribed;
-};
+#include "sensor.h"
 
 void sensor_on_disconnect(struct sensor_link *link)
 {

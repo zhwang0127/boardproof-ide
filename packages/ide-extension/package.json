@@ -33,11 +33,21 @@
       {
         "command": "boardproof.importKeil",
         "title": "BoardProof: 导入 Keil 工程"
+      },
+      {
+        "command": "boardproof.build",
+        "title": "BoardProof: 构建 Keil 固件"
       }
     ],
     "configuration": {
       "title": "BoardProof",
       "properties": {
+        "boardproof.keilRoot": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "包含 UV4 和 ARM 子目录的 Keil MDK 安装目录。留空时自动查找。"
+        },
         "boardproof.python": {
           "type": "string",
           "default": "python",

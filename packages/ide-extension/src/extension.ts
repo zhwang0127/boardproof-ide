@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 
 const execute = promisify(execFile);
 type Row = Record<string, unknown>;
-interface Workspace { cwd: string; port: number; python: string }
+interface Workspace { cwd: string; port: number; python: string; keilRoot: string }
 
 function workspace(): Workspace {
     const folder = vscode.workspace.workspaceFolders?.[0];
@@ -13,14 +13,15 @@ function workspace(): Workspace {
     }
     const config = vscode.workspace.getConfiguration("boardproof", folder.uri);
     return {cwd: folder.uri.fsPath, port: config.get<number>("port", 43171),
-        python: config.get<string>("python", "python")};
+        python: config.get<string>("python", "python"), keilRoot: config.get<string>("keilRoot", "")};
 }
 
 async function call(w: Workspace, command: string, ...args: string[]): Promise<Row> {
-    const flags = command === "import-keil" ? [] : ["--port", String(w.port)];
+    const flags = ["health", "result", "run"].includes(command) ? ["--port", String(w.port)] : [];
     try {
         const reply = await execute(w.python, ["-m", "boardproof.cli", command, "--project", w.cwd, ...flags, ...args],
-            {cwd: w.cwd, env: {...process.env, PYTHONUTF8: "1"}, timeout: 20000, maxBuffer: 2 * 1024 * 1024});
+            {cwd: w.cwd, env: {...process.env, PYTHONUTF8: "1"}, timeout: command === "build" ? 0 : 20000,
+                maxBuffer: 2 * 1024 * 1024});
         return JSON.parse(reply.stdout);
     } catch (error) {
         const err = error as Error & {stderr?: string};
@@ -41,10 +42,25 @@ function table(labels: string[], rows: unknown[][]): string {
 }
 
 function show(title: string, data: Row): void {
+    const buildDir = typeof data.build_directory === "string" ? vscode.Uri.file(data.build_directory) : undefined;
     const panel = vscode.window.createWebviewPanel("boardproof.bench", title, vscode.ViewColumn.Active,
-        {enableScripts: false, localResourceRoots: []});
+        {enableScripts: false, localResourceRoots: [], enableCommandUris: buildDir ? ["vscode.open"] : false});
     const events = Array.isArray(data.events) ? data.events as Row[] : [];
-    const summary = Object.entries(data).filter(([key]) => key !== "events");
+    const summary = Object.entries(data).filter(([key]) => !["events", "regions", "artifacts"].includes(key));
+    let buildDetails = "";
+    if (buildDir) {
+        const regions = (data.regions ?? []) as Row[];
+        const artifacts = (data.artifacts ?? {}) as Record<string, Row>;
+        const links = ["build.json", "build.log", "firmware.map"].map(name => {
+            const args = encodeURIComponent(JSON.stringify([vscode.Uri.joinPath(buildDir, name)]));
+            return `<a href="command:vscode.open?${args}">${escapeHtml(name)}</a>`;
+        });
+        buildDetails = "<p>" + links.join(" &nbsp; ") + "</p><h2>链接区域</h2>" +
+            table(["区域", "类型", "起始地址", "已用 / B", "容量 / B"], regions.map(
+                r => [r.name, r.kind, r.base, r.used_bytes, r.capacity_bytes])) +
+            "<h2>构建产物</h2>" + table(["文件", "字节", "SHA-256"], Object.entries(artifacts).map(
+                ([name, a]) => [name, a.bytes, a.sha256]));
+    }
     const timeline = events.length ? "<h2>事件记录</h2>" +
         table(["事件", "通道", "台架时间 / ms", "类型", "值"], events.map(e => [e.id, e.channel, e.at_ms, e.kind, e.value])) : "";
     panel.webview.html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
@@ -54,7 +70,7 @@ function show(title: string, data: Row): void {
       th,td{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid var(--vscode-panel-border);overflow-wrap:anywhere}
       th{color:var(--vscode-descriptionForeground)}p{font:16px var(--vscode-editor-font-family)}</style></head>
       <body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(data.verdict ?? data.rig_disposition ?? data.target)}</p>
-      ${timeline}<h2>详细信息</h2>${table(["字段", "值"], summary)}</body></html>`;
+      ${buildDetails}${timeline}<h2>详细信息</h2>${table(["字段", "值"], summary)}</body></html>`;
 }
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -66,6 +82,13 @@ export function activate(context: vscode.ExtensionContext): void {
     }
     register("health", async w => show("模拟台架状态", await call(w, "health")));
     register("importKeil", async w => show("Keil 导入结果", await call(w, "import-keil")));
+    register("build", async w => {
+        const args = w.keilRoot ? ["--keil-root", w.keilRoot] : [];
+        const report = await vscode.window.withProgress(
+            {location: vscode.ProgressLocation.Notification, title: "BoardProof · 正在构建 Keil 固件"},
+            () => call(w, "build", ...args));
+        show("Keil 固件构建结果", report);
+    });
     register("result", async w => {
         const id = await vscode.window.showInputBox({prompt: "输入实验 run_id", value: context.workspaceState.get("lastRun")});
         if (id?.trim()) { show("模拟实验证据", await call(w, "result", id.trim())); }

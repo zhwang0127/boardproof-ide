@@ -7,7 +7,7 @@ name = "boardproof-ide"
 version = "0.1.0"
 description = "Evidence-driven MCU board development workbench"
 requires-python = ">=3.11"
-dependencies = ["grpcio>=1.62,<2", "protobuf>=5,<8", "jsonschema>=4.21,<5", "mcp>=1.12,<2"]
+dependencies = ["grpcio>=1.62,<2", "protobuf>=5,<8", "jsonschema>=4.21,<5", "mcp>=1.12,<2", "pyelftools>=0.31,<1"]
 
 [project.scripts]
 boardproof = "boardproof.cli:main"

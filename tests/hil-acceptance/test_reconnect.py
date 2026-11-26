@@ -1,12 +1,10 @@
 import asyncio
 import copy
 import json
-import os
-import subprocess
+import multiprocessing
 import sys
 import tempfile
 import threading
-import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -21,6 +19,7 @@ from boardproof.rpc import Client, serve
 from boardproof.simulator import Capture, VirtualBench, judge, precheck
 from boardproof_harness.policy import example_gate
 from boardproof_knowledge.readers import import_keil, query_svd, stack_report
+from crash_driver import run_until_killed
 
 HERE = Path(__file__).resolve().parent
 EXAMPLE = HERE.parents[1] / "examples" / "rev-b"
@@ -156,17 +155,19 @@ class RecoveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp)
             project = Project(EXAMPLE)
-            child = subprocess.Popen([sys.executable, str(HERE / "crash_driver.py"), str(EXAMPLE), tmp])
+            # A spawn Process owns the actual Python worker handle, including in a Windows venv.
+            ctx = multiprocessing.get_context("spawn")
+            effect_recorded = ctx.Event()
+            child = ctx.Process(target=run_until_killed, args=(EXAMPLE, state, effect_recorded))
+            child.start()
+            counter = state / "fixture-power-counter"
             try:
-                deadline = time.monotonic() + 15
-                counter = state / "fixture-power-counter"
-                while time.monotonic() < deadline and not (counter.exists() and counter.stat().st_size):
-                    self.assertIsNone(child.poll())
-                    time.sleep(0.025)
-                self.assertTrue(counter.exists())
+                self.assertTrue(effect_recorded.wait(15), "Fixture power action was not recorded")
             finally:
                 child.kill()
-                child.wait(timeout=5)
+                child.join(timeout=5)
+                self.assertFalse(child.is_alive(), "Fixture worker still owns the state directory")
+                child.close()
             for _ in range(2):
                 with closing(Engine(project, state)) as engine:
                     receipt = engine.submit(project.request("baseline", "none", "crash-test"))

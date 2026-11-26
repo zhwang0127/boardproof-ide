@@ -50,10 +50,22 @@ boardproof result BASELINE_RUN_ID --project examples/rev-b
 
 ## VS Code 与 Keil
 
+在安装了 Keil MDK 和 Arm Compiler 6 的 Windows 上，可以直接从仓库根目录构建 Rev.B 示例。构建会按 Manifest 选择 µVision 的目标，调用原生编译、链接和镜像导出工具。
+
+```powershell
+$build = boardproof build --project examples/rev-b | ConvertFrom-Json
+$build.regions | Format-Table name, kind, used_bytes, capacity_bytes
+Get-Content -LiteralPath $build.receipt
+```
+
+每次构建在工程的 `.boardproof/builds/<build_id>/` 下生成 `firmware.elf`、`firmware.bin`、`firmware.map` 和 `build.log`。程序核对 ELF 中各加载段与 BIN 的内容后，写入带 SHA-256 的 `build.json`。区域预算来自本次链接映射，记录中包含对应行号。示例在复位后调用传感器断开和恢复处理函数，结果写入可调试变量 `reconnect_observed`。编译和链接可在未连接板卡时执行。
+
+本机工具链通过 `UV4.exe` 所在路径或 Windows 注册表发现，也可用 `--keil-root` 指定包含 `UV4` 和 `ARM` 的安装目录。当前构建入口支持 Arm Compiler 6 的可执行目标、单个原始 BIN，要求所选 Keil 目标的器件名与 Manifest 一致。构建使用原工程目录下的临时项目副本，将对象和列表输出定向到本轮目录；工程自定义的构建步骤也会随 µVision 执行。[µVision 命令行参考](https://www.keil.com/support/man/docs/uv4cl/uv4cl_commandline.htm)
+
 1. 执行 `boardproof import-keil --project examples/rev-b`，生成工程根目录的 `compile_commands.json`。入口和目标名取自 Manifest。导入器读取 STM32F4 目标、文件组、宏、头文件路径，以及工程中存在的优化、scatter 和 Flash 驱动字段。语义索引支持 armclang 和 Arm GCC，对于有局部选项的文件会返回待核对项。
 2. 在 `packages/ide-extension` 执行 `pnpm install --frozen-lockfile` 与 `pnpm run compile`。开发环境使用 Node.js 24 和 pnpm 11。
 3. 用 VS Code 打开本仓库，按 F5 启动 **BoardProof · Rev.B**。在扩展开发窗口的用户设置中将 `boardproof.python` 指向第一个步骤使用的虚拟环境解释器。保持上节的 Daemon 运行。
-4. 在命令面板输入 `BoardProof`。可导入 Keil 工程、查看台架状态、提交重连实验，或按 ID 打开只读事件时间线。
+4. 在命令面板选择 **BoardProof: 构建 Keil 固件** 可查看内存区域、产物摘要，并打开日志、映射或构建记录。该命令独立于 Daemon。台架命令用于提交模拟重连实验并查看事件时间线。
 
 ## DeepSeek Harness 与资料查询
 
@@ -78,15 +90,16 @@ boardproof stack path/to/compiler-output.su
 
 ```sh
 python -m unittest discover -s tests/hil-acceptance -v
+python -m unittest discover -s tests/firmware-build -v
 ```
 
 测试覆盖规格书六种注入场景，包括基线与候选、两类通道断开、子进程强杀后的零重放，以及辅助串口回放的负向对照。另有身份冲突、并发幂等、窗口超时、门禁引用、Keil 导入、SVD 来源、栈缺口和官方 MCP 客户端集成测试。[测试代码](tests/hil-acceptance/test_reconnect.py)
 
 | 层 | 已实现 | 后续里程碑 |
 | --- | --- | --- |
-| 工作台 | TypeScript 扩展、Keil 导入、台架状态、实验和事件视图 | 完整链接下载、调试桥接、PCB 高亮与人工回执 |
+| 工作台 | TypeScript 扩展、Keil 导入与 AC6 编译链接、产物回查、台架状态和事件视图 | 实板下载、调试桥接、PCB 高亮与人工回执 |
 | AI 编排 | Harness MCP 客户端配置、工具服务、分层上下文和事件级门禁 | 真实模型会话验收、诊断构建 Diff、HITL 挂起和恢复 |
-| 工程资料 | Manifest、直接 SVD 定义查询、GCC 函数栈帧报告 | KiCad 网络与坐标索引、手册/勘误检索、内存分区和调用图 |
+| 工程资料 | Manifest、SVD 查询、armlink 内存区域和 GCC 函数栈帧报告 | KiCad 网络与坐标索引、手册/勘误检索和调用图 |
 | 台架 | 回环 gRPC、模拟设备、崩溃恢复、持久化证据与三维判定 | ST-Link/UART/电源适配、流式采集、取证冻结和六轮实板 HIL |
 
 [示例工程](examples/rev-b) · [数据契约](schemas) · [工作台](packages/ide-extension) · [台架服务](packages/hardware-daemon) · [资料引擎](packages/knowledge-engine)

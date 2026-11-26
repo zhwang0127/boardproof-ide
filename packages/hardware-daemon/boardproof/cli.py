@@ -11,6 +11,7 @@ import grpc
 
 from boardproof_harness.policy import example_gate
 from boardproof_knowledge.readers import import_keil, query_svd, stack_report
+from .build import build_firmware
 from .engine import Conflict, Engine
 from .project import Project
 from .rpc import Client, serve
@@ -28,6 +29,8 @@ def run(args):
     if args.command == "stack":
         return stack_report(args.file)
     project = Project(args.project)
+    if args.command == "build":
+        return build_firmware(project, args.keil_root)
     if args.command == "import-keil":
         toolchain = project.manifest["toolchain"]
         return import_keil(project.path(toolchain["entry_file"]), toolchain["compiler"],
@@ -64,12 +67,14 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(prog="boardproof")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("demo", "serve", "mcp", "health", "run", "result", "import-keil", "svd", "stack"):
+    for name in ("demo", "serve", "mcp", "health", "run", "result", "import-keil", "build", "svd", "stack"):
         p = sub.add_parser(name)
         if name == "stack":
             p.add_argument("file")
             continue
         p.add_argument("--project", default=".")
+        if name == "build":
+            p.add_argument("--keil-root", help="MDK installation containing UV4/ and ARM/")
         if name in {"serve", "mcp", "health", "run", "result"}:
             p.add_argument("--port", default=43171, type=int)
         if name == "serve":

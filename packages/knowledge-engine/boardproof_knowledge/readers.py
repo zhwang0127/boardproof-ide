@@ -5,14 +5,18 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
-def import_keil(entry, compiler, output, target_name=None):
-    entry = Path(entry).resolve()
-    targets = ET.parse(entry).findall("./Targets/Target")
+def select_keil_target(tree, target_name):
+    targets = tree.findall("./Targets/Target")
     if target_name:
         targets = [t for t in targets if t.findtext("TargetName") == target_name]
     if len(targets) != 1:
         raise ValueError("Select one Keil target: " + ", ".join(t.findtext("TargetName", "") for t in targets))
-    target = targets[0]
+    return targets[0]
+
+
+def import_keil(entry, compiler, output, target_name=None):
+    entry = Path(entry).resolve()
+    target = select_keil_target(ET.parse(entry), target_name)
     cpu_flags = {"armclang": ["--target=arm-arm-none-eabi"], "arm-none-eabi-gcc": []}
     if compiler not in cpu_flags:
         raise ValueError("Unsupported compiler")
