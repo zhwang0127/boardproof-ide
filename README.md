@@ -6,11 +6,50 @@
 
 [工程内核](packages/project-core/boardproof_core) 负责读取工程、准备实验、校验候选条件、查询结果和离线复核。VS Code 通过 CLI 调用，与 MCP 共用 `ProjectCore`。台架服务独立持有 SQLite、采集与动作日志，受理时会重新核对本机固定的基线记录。插件只提供排障提示和工具界面。[架构提案与迁移顺序](docs/architecture.md)
 
-当前执行器仅运行 JSON 场景模型。单轮 `PASS` 表示模拟通道按时收到了挑战值，`VERIFIED` 表示记录可按其原始规则重算。两者都不证明固件已经修复，复核摘要中的 `fix_status` 为 `NOT_ASSESSED`。Keil 构建独立产生 `keil_elf_bin` 制品，构建编号只标识一次构建，`runtime_build_id` 在未取得运行时身份时为空。
+当前支持两种执行方式。复核摘要中的 `VERIFIED` 表示记录可以按相应规则重算。两种方式均未执行实板实验，`fix_status` 保持 `NOT_ASSESSED`。
+
+| 命令 | 执行输入 | PASS 的含义 |
+| --- | --- | --- |
+| `boardproof demo` | JSON 场景模型 | 模拟上报通道在规定窗口内收到了本轮挑战序列 |
+| `boardproof check-arm` | Keil 编译的 ARM BIN 与配套 ELF | 在 Cortex-M4 指令仿真中，示例复位程序运行至 WFI 并将重连后的订阅状态写为 1 |
 
 从旧版升级时，在项目虚拟环境中重新执行 `python -m pip install -e .`，再重启已运行的 Daemon 与 MCP 进程。新请求使用 `sensor-reconnect/v2`，旧 v1 证据仍可导出和复核。升级后请用新幂等键重新采集基线。已运行过的键仍指向旧请求。
 
-## 五分钟复现实验
+## 从 C 源码验证重连逻辑
+
+在安装 Keil MDK 和 Arm Compiler 6 的 Windows 上，从仓库根目录运行。需要 Python 3.11+ 和项目虚拟环境，首次安装请先执行 `python -m venv .venv`。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[arm]"
+.\.venv\Scripts\boardproof check-arm --project examples/rev-b
+```
+
+也可以在 VS Code 命令面板选择 **BoardProof: 构建并验证 ARM 重连逻辑**。保存修改后运行。两个入口均不依赖台架服务，也不读取 `sim/`。
+
+1. 工程内核固定 Rev.B 工程的清单、Keil 工程、源文件、本地头文件和 scatter 文件。µVision 从 `.boardproof/builds/<build_id>/inputs/` 中的副本构建，摘要与编译器版本写入 `build.json`。支持自包含的 STM32F407VGT6、RevB、armclang 示例，系统头文件和工具链本体未随快照归档。这个配置不接受外部 Pack、自定义构建步骤或项目外的显式输入路径。
+2. 运行前检查快照、制品长度与摘要、ELF 加载段、复位向量、栈指针和观测变量。读取一次的 BIN 字节用于执行和存证。使用 Unicorn 模拟 Cortex-M4，从复位入口执行至 WFI，最多执行 10,000 条指令，另设一秒主机超时。
+3. 观察 [startup.c](examples/rev-b/src/startup.c) 对 `reconnect_observed` 的实际写入，记录写入位置、次数、值、停止位置和指令数。检查范围为单次断开后恢复订阅，真实传感器、UART、8 秒时限和偶发故障概率仍需实板验证。
+
+| 退出码 | 结果 | 含义 |
+| --- | --- | --- |
+| 0 | PASS | 观测值为 1 |
+| 2 | FIRMWARE_FAIL | 观测值为 0 |
+| 3 | INCONCLUSIVE | 未观察到有效写入、未到达预期停止点或仿真异常 |
+| 1 | 命令错误 | 构建失败、制品不匹配或运行依赖缺失 |
+
+每次执行返回独立的 `run_id`，可加 `--evidence-out 文件名` 指定输出路径。默认记录写入 `.boardproof/evidence/<run_id>.boardproof.json`。以下示例演示如何按构建编号重跑和复核。重跑不调用 Keil，使用原构建的输入副本，当前工程清单必须匹配。
+
+```powershell
+$run = .\.venv\Scripts\boardproof check-arm --project examples/rev-b | ConvertFrom-Json
+.\.venv\Scripts\boardproof check-arm --project examples/rev-b --build-id $run.build_id
+.\.venv\Scripts\boardproof verify-evidence $run.evidence_file --expect-sha256 $run.evidence_sha256
+```
+
+ARM 证据包包含 ELF、BIN、构建记录、清单及观测，可能含调试路径和固件内容，分享前请核对。离线复核会校验制品并用记录的观测重算判定，不执行导入的代码。要再次运行镜像，请使用本机构建编号。新增或改动工程文件后，省略 `--build-id` 可以重新构建。
+
+执行 `.\.venv\Scripts\python.exe docs/experiments/reconnect_ab.py` 可在临时目录保留或撤销恢复订阅的一行代码，比较两份镜像及结果。CI 使用小型 ELF 夹具运行实际 Thumb 指令。检测到 Keil 时，测试还会编译并运行两份 C 源码。
+
+## 五分钟复现场景模型
 
 需要 Python 3.11+。在仓库根目录创建并激活虚拟环境，再安装项目。
 
@@ -90,7 +129,7 @@ Get-Content -LiteralPath $build.receipt
 
 每次构建在工程的 `.boardproof/builds/<build_id>/` 下生成 `firmware.elf`、`firmware.bin`、`firmware.map` 和 `build.log`。程序核对 ELF 中各加载段与 BIN 的内容后，写入带 SHA-256 的 `build.json`。区域预算来自本次链接映射，记录中包含对应行号。示例在复位后调用传感器断开和恢复处理函数，结果写入可调试变量 `reconnect_observed`。编译和链接可在未连接板卡时执行。
 
-本机工具链通过 `UV4.exe` 所在路径或 Windows 注册表发现，也可用 `--keil-root` 指定包含 `UV4` 和 `ARM` 的安装目录。当前构建入口支持 Arm Compiler 6 的可执行目标、单个原始 BIN，要求所选 Keil 目标的器件名与 Manifest 一致。构建使用原工程目录下的临时项目副本，将对象和列表输出定向到本轮目录；工程自定义的构建步骤也会随 µVision 执行。[µVision 命令行参考](https://www.keil.com/support/man/docs/uv4cl/uv4cl_commandline.htm)
+本机工具链通过 `UV4.exe` 所在路径或 Windows 注册表发现，也可用 `--keil-root` 指定包含 `UV4` 和 `ARM` 的安装目录。当前构建入口支持 Arm Compiler 6 的可执行目标、单个原始 BIN，要求所选 Keil 目标的器件名与 Manifest 一致。Rev.B 示例从固定快照构建。其他目标沿用原工程目录下的临时项目副本，并且会运行工程自定义的构建步骤。[µVision 命令行参考](https://www.keil.com/support/man/docs/uv4cl/uv4cl_commandline.htm)
 
 1. 执行 `boardproof import-keil --project examples/rev-b`，生成工程根目录的 `compile_commands.json`。入口和目标名取自 Manifest。导入器读取 STM32F4 目标、文件组、宏、头文件路径，以及工程中存在的优化、scatter 和 Flash 驱动字段。语义索引支持 armclang 和 Arm GCC，对于有局部选项的文件会返回待核对项。
 2. 在 `packages/ide-extension` 执行 `pnpm install --frozen-lockfile` 与 `pnpm run compile`。开发环境使用 Node.js 24 和 pnpm 11。
@@ -108,6 +147,7 @@ Get-Content -LiteralPath $build.receipt
 | `inspect_rig_health` | 查看板卡版本、序列号、设备标识与占用状态 |
 | `prepare_scenario` / `submit_scenario` | 计算本地制品摘要、校验门禁并提交实验 |
 | `get_run_result` | 返回阶段、事件及独立的 verdict、evidence_status 和 rig_disposition |
+| `check_arm_build` | 按本地 `build_id` 仿真已编译的 Rev.B 镜像，无需启动台架或调用 Keil |
 | `verify_run_evidence` | 读取已完成实验及其引用，回传复核摘要、各轮判定与缺口 |
 
 ```sh
@@ -131,7 +171,7 @@ python -m unittest discover -s tests/firmware-build -v
 | 工作台 | TypeScript 扩展、Keil 导入与 AC6 编译链接、产物回查、台架状态和事件视图 | 实板下载、调试桥接、PCB 高亮与人工回执 |
 | AI 编排 | Harness MCP 客户端配置、工具服务、分层上下文和事件级门禁 | 真实模型会话验收、诊断构建 Diff、HITL 挂起和恢复 |
 | 工程资料 | Manifest、SVD 查询、armlink 内存区域和 GCC 函数栈帧报告 | KiCad 网络与坐标索引、手册/勘误检索和调用图 |
-| 工程内核 | 共享实验用例、制品类型校验、按版本重算、结构化预测 | 固定源文件与头文件、按构建记录选择镜像、持久化调查任务 |
+| 工程内核 | 共享实验用例、按版本重算、固定 Rev.B 本地源码、按构建记录验证镜像 | 持久化调查任务、外部工具与 Pack 依赖快照 |
 | 台架 | 回环 gRPC、模拟设备、崩溃恢复、可离线复核的实验证据与三维判定 | ST-Link/UART/电源适配、流式采集、取证冻结和六轮实板 HIL |
 
 [示例工程](examples/rev-b) · [数据契约](schemas) · [工作台](packages/ide-extension) · [台架服务](packages/hardware-daemon) · [资料引擎](packages/knowledge-engine)

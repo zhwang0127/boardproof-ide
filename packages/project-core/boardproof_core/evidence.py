@@ -115,12 +115,19 @@ def check_record(run, record, blobs, version):
 
 
 def verify(document, expected_sha256=None):
-    validate("evidence", document)
+    from . import arm
+
+    if not isinstance(document, dict) or document.get("format") != arm.FORMAT:
+        validate("evidence", document)
+    elif not isinstance(document.get("payload"), dict) or "sha256" not in document:
+        raise ValueError("Missing ARM evidence payload or checksum")
     payload = document["payload"]
     sha = digest(canonical(payload))
     require(sha == document["sha256"], "Evidence checksum mismatch")
     if expected_sha256 is not None:
         require(sha == expected_sha256.lower(), "Evidence differs from the supplied digest")
+    if document["format"] == arm.FORMAT:
+        return arm.verify_arm(payload, sha)
     root, runs = payload["root_run_id"], payload["runs"]
     blobs = {}
     for key, value in payload["artifacts"].items():
@@ -166,6 +173,11 @@ def export_file(client, project_id, run_id, destination):
     document = collect(client, project_id, run_id)
     summary = verify(document)
     path = Path(destination).resolve()
+    write_document(document, path)
+    return {**summary, "file": str(path)}
+
+
+def write_document(document, path):
     # Serialize alongside the destination so replacement is atomic on its filesystem.
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".evidence-", delete=False) as temp:
         staged = Path(temp.name)
@@ -174,4 +186,3 @@ def export_file(client, project_id, run_id, destination):
         os.replace(staged, path)
     finally:
         staged.unlink(missing_ok=True)
-    return {**summary, "file": str(path)}

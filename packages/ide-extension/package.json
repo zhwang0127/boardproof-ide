@@ -43,6 +43,10 @@
         "title": "BoardProof: 导入 Keil 工程"
       },
       {
+        "command": "boardproof.checkArm",
+        "title": "BoardProof: 构建并验证 ARM 重连逻辑"
+      },
+      {
         "command": "boardproof.build",
         "title": "BoardProof: 构建 Keil 固件"
       }

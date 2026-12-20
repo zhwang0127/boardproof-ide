@@ -44,7 +44,10 @@ class FirmwareBuildTests(unittest.TestCase):
         self.calls.append(args)
         if str(args[0]) == "uv4":
             build_copy = Path(args[3])
-            self.assertEqual(build_copy.parent, self.entry.parent)
+            self.assertEqual(build_copy.parent.name, self.entry.parent.name)
+            self.assertEqual(build_copy.parent.parent.name, "inputs")
+            self.assertEqual((build_copy.parent.parent / "src/sensor.c").read_bytes(),
+                             self.project.path("src/sensor.c").read_bytes())
             self.assertNotEqual(build_copy, self.entry)
             target = ET.parse(build_copy).find("./Targets/Target")
             common = target.find("TargetOption/TargetCommonOption")

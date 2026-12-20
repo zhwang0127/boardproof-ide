@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rev.B Cortex-M4 observation v1",
+  "type": "object",
+  "required": [
+    "engine",
+    "engine_version",
+    "steps",
+    "writes",
+    "stop",
+    "value",
+    "write_pc",
+    "stop_pc"
+  ],
+  "properties": {
+    "engine": {
+      "const": "unicorn"
+    },
+    "engine_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "steps": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000
+    },
+    "writes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "stop": {
+      "enum": [
+        "WFI",
+        "CPU_ERROR",
+        "PARTIAL_WRITE",
+        "LIMIT",
+        "OUTSIDE_IMAGE"
+      ]
+    },
+    "value": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "write_pc": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "stop_pc": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "error": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false
+}

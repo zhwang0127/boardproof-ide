@@ -22,11 +22,14 @@ async function call(w: Workspace, command: string, ...args: string[]): Promise<R
     const flags = ["health", "result", "run", "export-run"].includes(command) ? ["--port", String(w.port)] : [];
     try {
         const reply = await execute(w.python, ["-m", "boardproof.cli", command, ...project, ...flags, ...args],
-            {cwd: w.cwd, env: {...process.env, PYTHONUTF8: "1"}, timeout: command === "build" ? 0 : 20000,
+            {cwd: w.cwd, env: {...process.env, PYTHONUTF8: "1"}, timeout: ["build", "check-arm"].includes(command) ? 0 : 20000,
                 maxBuffer: 2 * 1024 * 1024});
         return JSON.parse(reply.stdout);
     } catch (error) {
-        const err = error as Error & {stderr?: string};
+        const err = error as Error & {stderr?: string; code?: number; stdout?: string};
+        if (command === "check-arm" && (err.code === 2 || err.code === 3) && err.stdout) {
+            return JSON.parse(err.stdout);
+        }
         throw new Error(err.stderr?.trim() || err.message);
     }
 }
@@ -48,11 +51,15 @@ function show(title: string, data: Row): void {
     const panel = vscode.window.createWebviewPanel("boardproof.bench", title, vscode.ViewColumn.Active,
         {enableScripts: false, localResourceRoots: [], enableCommandUris: buildDir ? ["vscode.open"] : false});
     const events = Array.isArray(data.events) ? data.events as Row[] : [];
-    const summary = Object.entries(data).filter(([key]) => !["events", "regions", "artifacts", "runs", "prediction_checks"].includes(key));
+    const summary = Object.entries(data).filter(([key]) => !["events", "regions", "artifacts", "runs", "prediction_checks", "observation"].includes(key));
     const runs = Array.isArray(data.runs) ? data.runs as Row[] : [];
     const evidence = runs.length ? "<h2>实验复核</h2>" +
         table(["实验 ID", "实验判定", "复核结果"], runs.map(r => [r.run_id, r.verdict, r.check])) : "";
-    const scope = data.execution === "scenario_model" || data.domain === "simulation"
+    const isArm = data.execution === "arm_instruction";
+    const observation = data.observation as Row | undefined;
+    const scope = isArm
+        ? "<div>ARM 指令仿真 · 仅检查重连后的订阅状态。串口上报、8 秒期限和实板稳定性仍待验证。</div>"
+        : data.execution === "scenario_model" || data.domain === "simulation"
         ? "<div>场景模型 · 仅验证模拟事件，未运行 Keil 镜像或实板。</div>"
         : data.artifact_kind === "keil_elf_bin" ? "<div>Keil 构建 · 已校验 ELF 和 BIN，板端运行身份待核对。</div>" : "";
     const checks = Array.isArray(data.prediction_checks) ? data.prediction_checks as Row[] : [];
@@ -61,7 +68,16 @@ function show(title: string, data: Row): void {
             [p.run_id, p.hypothesis, p.observable, p.predicted, p.actual, p.matches ? "符合" : "不符"])) +
         "<div>观测与预测一致仍需进一步测量才能确认根因。</div>" : "";
     let buildDetails = "";
-    if (buildDir) {
+    if (isArm && observation) {
+        buildDetails = "<h2>复位入口与观测结果</h2>" +
+            table(["构建编号", "复位入口", "观测变量", "写入次数", "最终值", "停止原因", "指令数"],
+                [[data.build_id, data.reset_pc, data.symbol, observation.writes, observation.value, observation.stop, observation.steps]]) +
+            "<p>" + escapeHtml(data.reason_code) + "</p>";
+        if (buildDir && typeof data.evidence_file === "string") {
+            const args = encodeURIComponent(JSON.stringify([vscode.Uri.file(data.evidence_file)]));
+            buildDetails += `<a href="command:vscode.open?${args}">打开验证记录</a>`;
+        }
+    } else if (buildDir) {
         const regions = (data.regions ?? []) as Row[];
         const artifacts = (data.artifacts ?? {}) as Record<string, Row>;
         const links = ["build.json", "build.log", "firmware.map"].map(name => {
@@ -95,6 +111,16 @@ export function activate(context: vscode.ExtensionContext): void {
     }
     register("health", async w => show("模拟台架状态", await call(w, "health")));
     register("importKeil", async w => show("Keil 导入结果", await call(w, "import-keil")));
+    register("checkArm", async w => {
+        const dirty = vscode.workspace.textDocuments.find(doc => doc.isDirty && doc.uri.scheme === "file" &&
+            vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.fsPath === w.cwd);
+        if (dirty) { throw new Error("请先保存工程内的修改，ARM 验证使用磁盘上的文件。"); }
+        const args = w.keilRoot ? ["--keil-root", w.keilRoot] : [];
+        const report = await vscode.window.withProgress(
+            {location: vscode.ProgressLocation.Notification, title: "BoardProof · 正在编译并运行 Cortex-M4 镜像"},
+            () => call(w, "check-arm", ...args));
+        show("ARM 重连逻辑验证", report);
+    });
     register("build", async w => {
         const args = w.keilRoot ? ["--keil-root", w.keilRoot] : [];
         const report = await vscode.window.withProgress(

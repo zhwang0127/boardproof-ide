@@ -13,6 +13,7 @@ from pathlib import Path
 from boardproof_knowledge.firmware import map_regions, verify_image
 from boardproof_knowledge.readers import select_keil_target
 from boardproof_core.contracts import digest
+from boardproof_core.snapshot import check_snapshot, freeze, supported
 
 
 def keil_tools(root=None):
@@ -110,6 +111,9 @@ def build_firmware(project, root=None):
     parent = project.path(".boardproof/builds")
     parent.mkdir(parents=True, exist_ok=True)
     out = Path(tempfile.mkdtemp(prefix="build-", dir=parent))
+    snapshot = None
+    if supported(project):
+        entry, snapshot = freeze(project, entry, original, target, out / "inputs")
     log = out / "build.log"
     with private_target(entry, tree, target, out) as uvproject:
         result = run_tool([uv4, "-j0", "-r", uvproject, "-t", name, "-o", log], entry.parent, 600)
@@ -139,6 +143,9 @@ def build_firmware(project, root=None):
               "gaps": [] if regions else ["No recognized armlink memory region records"],
               "artifacts": {p.name: {"bytes": p.stat().st_size, "sha256": digest(p.read_bytes())}
                             for p in (elf, binary, map_file, log)}}
+    if snapshot is not None:
+        check_snapshot(snapshot, out / "inputs")
+        report["source_snapshot"] = snapshot
     # The receipt is the final publication step. Incomplete builds retain diagnostics only.
     receipt = out / "build.json"
     partial = out / "build.json.tmp"

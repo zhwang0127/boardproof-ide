@@ -2,7 +2,7 @@
 
 评审基线为 `06e5aca`。本文记录架构演进目标与验收方法。当前可用命令见 [README](../README.md)。
 
-**实施进度**　第一阶段已提取[工程内核](../packages/project-core/boardproof_core/application.py)、[重连判定](../packages/project-core/boardproof_core/reconnect.py)与[候选门禁](../packages/project-core/boardproof_core/gate.py)。v2 使用独立的模型制品摘要和结果码，旧版记录按 v1 重算。下文两组实验表格记录改造前的结果。在新版运行门禁脚本时，启动复位这一行会返回 `rejected`。镜像执行仍是独立的验证脚本，后续阶段才接入正式工作流。
+**实施进度**　第一阶段已提取[工程内核](../packages/project-core/boardproof_core/application.py)、[重连判定](../packages/project-core/boardproof_core/reconnect.py)与[候选门禁](../packages/project-core/boardproof_core/gate.py)。v2 使用独立的模型制品摘要和结果码，旧版记录按 v1 重算。下文两组实验表格记录改造前的结果。在新版运行门禁脚本时，启动复位这一行会返回 `rejected`。第二阶段已接入 [check-arm](../packages/project-core/boardproof_core/arm.py) 与 [Cortex-M4 执行器](../packages/hardware-daemon/boardproof/arm.py)。从固定源文件重新编译后，保留修复时得到 `PASS`，撤销修复时得到 `FIRMWARE_FAIL`。离线复核只检查记录和观测，按构建编号重跑才会执行指令。
 
 ## 先定义一次成功的交付
 
@@ -28,21 +28,13 @@
 | 恢复订阅 | `34a941508c39` | 1 | PASS |
 | 取消恢复订阅 | `2f2534003c11` | 0 | PASS |
 
-两轮的 Manifest 与工程文件摘要相同。原有 demo 读到的模拟镜像摘要也相同，均为 `77bdbe424483…`。[工程读取器](../packages/hardware-daemon/boardproof/project.py) 从 `sim/*.json` 获取制品，[模拟台架](../packages/hardware-daemon/boardproof/simulator.py) 根据 `resubscribe` 生成上报。它验证了事件判定代码。指令级实验验证了 [启动函数](../examples/rev-b/src/startup.c) 调用的单次订阅状态变化。真实传感器、UART 传输、8 秒限时和故障概率均待实板测量。
+两轮的 Manifest 与工程文件摘要相同。原有 demo 读到的模拟镜像摘要也相同，均为 `77bdbe424483…`。[工程读取器](../packages/project-core/boardproof_core/project.py) 从 `sim/*.json` 获取制品，[模拟台架](../packages/hardware-daemon/boardproof/simulator.py) 根据 `resubscribe` 生成上报。它验证了事件判定代码。指令级实验验证了 [启动函数](../examples/rev-b/src/startup.c) 调用的单次订阅状态变化。真实传感器、UART 传输、8 秒限时和故障概率均待实板测量。
 
-[镜像对照脚本](experiments/reconnect_ab.py) 依赖本机 Keil MDK / AC6 和可选的 [Unicorn](https://www.unicorn-engine.org/docs/tutorial.html)。在新检出目录先按 README 安装项目。以下 PowerShell 命令从仓库根目录执行，额外依赖只装进虚拟环境下的实验目录。
+[镜像对照脚本](experiments/reconnect_ab.py) 依赖本机 Keil MDK / AC6 和可选的 [Unicorn](https://www.unicorn-engine.org/docs/tutorial.html)。在仓库根目录的项目虚拟环境安装 ARM 依赖并运行。
 
 ```powershell
-if (-not (Test-Path .venv/arch-review-deps/unicorn)) {
-    .\.venv\Scripts\python.exe -m pip install --target .venv/arch-review-deps unicorn==2.1.4
-}
-$priorPath = $env:PYTHONPATH
-try {
-    $env:PYTHONPATH = (Resolve-Path .venv/arch-review-deps).Path
-    .\.venv\Scripts\python.exe docs/experiments/reconnect_ab.py
-} finally {
-    $env:PYTHONPATH = $priorPath
-}
+.\.venv\Scripts\python.exe -m pip install -e ".[arm]"
+.\.venv\Scripts\python.exe docs/experiments/reconnect_ab.py
 ```
 
 ### 一次启动失败也能给重连修复放行

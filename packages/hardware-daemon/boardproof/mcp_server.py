@@ -39,6 +39,13 @@ def start(core: ProjectCore):
         return core.prepare(build, fault, idempotency_key, gate)
 
     @server.tool()
+    def check_arm_build(build_id: str) -> dict:
+        """Emulate an already pinned Rev.B Keil image from this project. No rebuild or hardware access."""
+        from boardproof_core.arm import check_arm
+        from .arm import execute
+        return check_arm(project, execute, build_id=build_id)
+
+    @server.tool()
     def query_register_svd(peripheral: str, register: str) -> dict:
         """Inspect an explicit register definition, including readAction and evidence gaps."""
         return query_svd(project, peripheral, register)

@@ -24,6 +24,11 @@ def run(args):
     if args.command == "stack":
         return stack_report(args.file)
     project = Project(args.project)
+    if args.command == "check-arm":
+        from boardproof_core.arm import check_arm
+        from .arm import execute
+        return check_arm(project, execute, build_id=args.build_id, evidence_out=args.evidence_out,
+                         builder=lambda p: build_firmware(p, args.keil_root))
     if args.command == "build":
         return build_firmware(project, args.keil_root)
     if args.command == "import-keil":
@@ -68,7 +73,7 @@ def main():
     parser = argparse.ArgumentParser(prog="boardproof")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("demo", "serve", "mcp", "health", "run", "result", "import-keil", "build", "svd", "stack",
-                 "export-run", "verify-evidence"):
+                 "export-run", "verify-evidence", "check-arm"):
         p = sub.add_parser(name)
         if name in {"stack", "verify-evidence"}:
             p.add_argument("file")
@@ -76,7 +81,10 @@ def main():
                 p.add_argument("--expect-sha256", help="Compare to a previously recorded evidence digest")
             continue
         p.add_argument("--project", default=".")
-        if name == "build":
+        if name == "check-arm":
+            p.add_argument("--build-id", help="Run a pinned Rev.B build instead of rebuilding current sources")
+            p.add_argument("--evidence-out", help="Write ARM evidence here instead of .boardproof/evidence/")
+        if name in {"build", "check-arm"}:
             p.add_argument("--keil-root", help="MDK installation containing UV4/ and ARM/")
         if name == "demo":
             p.add_argument("--evidence-out", help="Export the candidate and referenced baseline to this JSON file")
@@ -97,9 +105,12 @@ def main():
             p.add_argument("--key")
             p.add_argument("--evidence", help="Baseline run ID for the sample gate")
     try:
-        result = run(parser.parse_args())
+        args = parser.parse_args()
+        result = run(args)
         if result is not None:
             print(json.dumps(result, ensure_ascii=False, indent=2))
+            if args.command == "check-arm":
+                parser.exit({"PASS": 0, "FIRMWARE_FAIL": 2, "INCONCLUSIVE": 3}[result["verdict"]])
     except grpc.RpcError as exc:
         parser.exit(1, f"{exc.code().name}: {exc.details()}\n")
     except (ValueError, OSError, Conflict, KeyError, StopIteration) as exc:
