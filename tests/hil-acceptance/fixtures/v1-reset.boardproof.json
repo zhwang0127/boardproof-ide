@@ -1,0 +1,264 @@
+{
+  "format": "boardproof.simulation-evidence/v1",
+  "payload": {
+    "artifacts": {
+      "091eb94d7490454bfa1855c4fd97fe520f0bf28e8ccfb18d8f04c80f77189266": "ewogICJidWlsZF9pZCI6ICJzZW5zb3ItcjEiLAogICJzeW1ib2xzIjogWwogICAgInNlbnNvcl9vbl9wZWVyX3JlYWR5IgogIF0KfQo=",
+      "6e4729a27c762d3229b9467404a6aff2adde7569c5d18a2226ef98fea4765aff": "ewogICJidWlsZF9pZCI6ICJzZW5zb3ItcjEiLAogICJyZXN1YnNjcmliZSI6IGZhbHNlCn0K",
+      "77bdbe4244832799ffe5b2a4b3ceb89c44bd985000ea1733bf25ae7d8afda5ea": "ewogICJidWlsZF9pZCI6ICJzZW5zb3ItcjIiLAogICJyZXN1YnNjcmliZSI6IHRydWUKfQo=",
+      "f1e6a563be23916320a87f6a2dd0b9f4c6336f35f70eca59db540cf98acf7d59": "ewogICJidWlsZF9pZCI6ICJzZW5zb3ItcjIiLAogICJzeW1ib2xzIjogWwogICAgInNlbnNvcl9vbl9wZWVyX3JlYWR5IgogIF0KfQo="
+    },
+    "root_run_id": "da2ae0c0211b4a2c9d0b217103c66df7",
+    "runs": {
+      "a1111a1fc23649408aa73c32f7317fe9": {
+        "actions": [],
+        "completion": "capture",
+        "inputs": {
+          "boot_nonce": "21ba6e16d14e3a05353561a5c67be31a",
+          "manifest": {
+            "active_rig_binding": {
+              "board_serial": "SIM-0042",
+              "connected_board_revision": "Rev.B",
+              "probe_type": "virtual",
+              "rig_id": "sim-bench-01",
+              "uart_topology": "simulated"
+            },
+            "eda_design": {
+              "design_revision": "Rev.B",
+              "tool": "kicad"
+            },
+            "manifest_version": "1.0",
+            "mcu": {
+              "device_id": "0x413",
+              "package": "LQFP100",
+              "part_number": "STM32F407VGT6",
+              "silicon_rev": "SIM-Z",
+              "svd_ref": "packs/demo.svd#sha256:ba8711557659ca133de7fa2dc57cf325edb83db6d85852edf2df28333874acb4"
+            },
+            "project_id": "sensor-node-demo",
+            "toolchain": {
+              "compiler": "armclang",
+              "entry_file": "MDK-ARM/sensor.uvprojx",
+              "source_format": "keil_uvprojx",
+              "target": "RevB"
+            }
+          },
+          "request": {
+            "build": "baseline",
+            "elf_sha256": "091eb94d7490454bfa1855c4fd97fe520f0bf28e8ccfb18d8f04c80f77189266",
+            "fault": "boot_reset",
+            "flash_image_sha256": "6e4729a27c762d3229b9467404a6aff2adde7569c5d18a2226ef98fea4765aff",
+            "idempotency_key": "boot",
+            "project_id": "sensor-node-demo"
+          },
+          "rig_identity": {
+            "board_revision": "Rev.B",
+            "board_serial": "SIM-0042",
+            "device_id": "0x413",
+            "rig_id": "sim-bench-01"
+          }
+        },
+        "result": {
+          "challenge": [
+            20220,
+            42607,
+            21860
+          ],
+          "channel_health": {
+            "aux_debug": {
+              "daemon_ringbuffer_dropped_bytes": 0,
+              "disconnect_events": 0
+            },
+            "report_out": {
+              "daemon_ringbuffer_dropped_bytes": 0,
+              "disconnect_events": 0
+            }
+          },
+          "deadline_ms": 8000,
+          "design_revision": "Rev.B",
+          "domain": "simulation",
+          "elf_sha256": "091eb94d7490454bfa1855c4fd97fe520f0bf28e8ccfb18d8f04c80f77189266",
+          "events": [
+            {
+              "at_ms": 5,
+              "channel": "rig",
+              "id": "e1",
+              "kind": "reset_loop",
+              "value": null
+            }
+          ],
+          "evidence_status": "COMPLETE",
+          "expected_build_id": "sensor-r1",
+          "flash_image_sha256": "6e4729a27c762d3229b9467404a6aff2adde7569c5d18a2226ef98fea4765aff",
+          "manifest_sha256": "7e0e922a5c31a6bbbf2a4bb8e70aa9efddc2ef4aae98c67c29433183f5b32dbf",
+          "observed_build_id": null,
+          "peer_ready_at": null,
+          "project_id": "sensor-node-demo",
+          "reason": "Repeated resets during startup",
+          "request_digest": "4474747aa364df1f97b59d0f98f1154a7fd227895a00119a53cc6d88d02f2a0d",
+          "rig_disposition": "READY",
+          "run_id": "a1111a1fc23649408aa73c32f7317fe9",
+          "verdict": "FIRMWARE_FAIL"
+        }
+      },
+      "da2ae0c0211b4a2c9d0b217103c66df7": {
+        "actions": [
+          "INTENT_RECORDED",
+          "EXECUTING",
+          "CONFIRMED"
+        ],
+        "completion": "capture",
+        "inputs": {
+          "boot_nonce": "e1ba855372db6945a8a564ac9f135e6e",
+          "manifest": {
+            "active_rig_binding": {
+              "board_serial": "SIM-0042",
+              "connected_board_revision": "Rev.B",
+              "probe_type": "virtual",
+              "rig_id": "sim-bench-01",
+              "uart_topology": "simulated"
+            },
+            "eda_design": {
+              "design_revision": "Rev.B",
+              "tool": "kicad"
+            },
+            "manifest_version": "1.0",
+            "mcu": {
+              "device_id": "0x413",
+              "package": "LQFP100",
+              "part_number": "STM32F407VGT6",
+              "silicon_rev": "SIM-Z",
+              "svd_ref": "packs/demo.svd#sha256:ba8711557659ca133de7fa2dc57cf325edb83db6d85852edf2df28333874acb4"
+            },
+            "project_id": "sensor-node-demo",
+            "toolchain": {
+              "compiler": "armclang",
+              "entry_file": "MDK-ARM/sensor.uvprojx",
+              "source_format": "keil_uvprojx",
+              "target": "RevB"
+            }
+          },
+          "request": {
+            "build": "candidate",
+            "elf_sha256": "f1e6a563be23916320a87f6a2dd0b9f4c6336f35f70eca59db540cf98acf7d59",
+            "fault": "none",
+            "flash_image_sha256": "77bdbe4244832799ffe5b2a4b3ceb89c44bd985000ea1733bf25ae7d8afda5ea",
+            "gate": {
+              "discriminating_predictions": [
+                {
+                  "expected": "Silent after reconnect",
+                  "hypothesis": "Lost subscription"
+                },
+                {
+                  "expected": "Disconnected UART",
+                  "hypothesis": "Lost bridge"
+                }
+              ],
+              "evidence_refs": [
+                {
+                  "channel": "rig",
+                  "event_ids": [
+                    "e1"
+                  ],
+                  "run_id": "a1111a1fc23649408aa73c32f7317fe9",
+                  "window_ms": [
+                    0,
+                    10
+                  ]
+                }
+              ]
+            },
+            "idempotency_key": "candidate",
+            "project_id": "sensor-node-demo"
+          },
+          "rig_identity": {
+            "board_revision": "Rev.B",
+            "board_serial": "SIM-0042",
+            "device_id": "0x413",
+            "rig_id": "sim-bench-01"
+          }
+        },
+        "result": {
+          "challenge": [
+            43023,
+            64977,
+            50542
+          ],
+          "channel_health": {
+            "aux_debug": {
+              "daemon_ringbuffer_dropped_bytes": 24,
+              "disconnect_events": 0
+            },
+            "report_out": {
+              "daemon_ringbuffer_dropped_bytes": 0,
+              "disconnect_events": 0
+            }
+          },
+          "deadline_ms": 8000,
+          "design_revision": "Rev.B",
+          "domain": "simulation",
+          "elf_sha256": "f1e6a563be23916320a87f6a2dd0b9f4c6336f35f70eca59db540cf98acf7d59",
+          "events": [
+            {
+              "at_ms": 10,
+              "channel": "report_out",
+              "id": "e1",
+              "kind": "boot_response",
+              "value": {
+                "build_id": "sensor-r2",
+                "nonce": "e1ba855372db6945a8a564ac9f135e6e"
+              }
+            },
+            {
+              "at_ms": 100,
+              "channel": "rig",
+              "id": "e2",
+              "kind": "peer_ready",
+              "value": null
+            },
+            {
+              "at_ms": 120,
+              "channel": "report_out",
+              "id": "e3",
+              "kind": "sample",
+              "value": 43023
+            },
+            {
+              "at_ms": 121,
+              "channel": "report_out",
+              "id": "e4",
+              "kind": "sample",
+              "value": 64977
+            },
+            {
+              "at_ms": 122,
+              "channel": "report_out",
+              "id": "e5",
+              "kind": "sample",
+              "value": 50542
+            },
+            {
+              "at_ms": 8100,
+              "channel": "rig",
+              "id": "e6",
+              "kind": "capture_closed",
+              "value": null
+            }
+          ],
+          "evidence_status": "COMPLETE",
+          "expected_build_id": "sensor-r2",
+          "flash_image_sha256": "77bdbe4244832799ffe5b2a4b3ceb89c44bd985000ea1733bf25ae7d8afda5ea",
+          "manifest_sha256": "7e0e922a5c31a6bbbf2a4bb8e70aa9efddc2ef4aae98c67c29433183f5b32dbf",
+          "observed_build_id": "sensor-r2",
+          "peer_ready_at": 100,
+          "project_id": "sensor-node-demo",
+          "reason": "Ordered fresh samples arrived on report_out",
+          "request_digest": "119efcd52ad2c07b16c2b3f3e4146bb9770d50fc466cd216bf88faf88e872b16",
+          "rig_disposition": "READY",
+          "run_id": "da2ae0c0211b4a2c9d0b217103c66df7",
+          "verdict": "PASS"
+        }
+      }
+    }
+  },
+  "sha256": "7ba92f957faf8c1df85a050ce8ddbe2f75fa24ff8e0fa604e00f0e1c40f4c9ce"
+}

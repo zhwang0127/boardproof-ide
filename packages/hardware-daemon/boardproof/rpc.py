@@ -6,6 +6,7 @@ from contextlib import contextmanager
 import grpc
 from google.protobuf.wrappers_pb2 import StringValue
 
+from boardproof_core.application import ProjectCore
 from .engine import Conflict
 
 SERVICE = "boardproof.v1.Bench"
@@ -73,7 +74,4 @@ class Client:
         raise TimeoutError(f"Run still active: {run_id}")
 
     def project_health(self, project):
-        health = self.call("InspectRigHealth")
-        if health["manifest_sha256"] != project.fingerprint:
-            raise ValueError("Daemon is serving a different project manifest")
-        return health
+        return ProjectCore(project, self).health()

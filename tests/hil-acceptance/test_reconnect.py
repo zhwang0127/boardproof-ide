@@ -119,7 +119,7 @@ class ReconnectTests(unittest.TestCase):
     def test_identity_and_artifact_mismatch(self):
         req = self.project.request("baseline", "none", "mismatch")
         with self.assertRaises(ValueError):
-            self.engine.submit(dict(req, elf_sha256="0" * 64))
+            self.engine.submit(dict(req, symbols_sha256="0" * 64))
         self.engine.bench.identity["board_revision"] = "Rev.C"
         self.assertEqual(self.engine.health()["conflicts"][0]["field"], "rig.board_revision")
         with self.assertRaises(Conflict):
@@ -151,6 +151,22 @@ class ReconnectTests(unittest.TestCase):
                 checked = await session.call_tool("verify_run_evidence", receipt)
                 self.assertFalse(checked.isError)
                 self.assertEqual(json.loads(checked.content[0].text)["verification"], "VERIFIED")
+                old = self.client.wait(receipt["run_id"])
+                plan = await session.call_tool("prepare_scenario", {
+                    "build": "candidate", "fault": "none", "idempotency_key": "mcp-fix",
+                    "gate": example_gate(old),
+                })
+                self.assertFalse(plan.isError)
+                prepared = json.loads(plan.content[0].text)
+                self.assertEqual(prepared, self.project.request("candidate", "none", "mcp-fix", example_gate(old)))
+                invalid = copy.deepcopy(prepared)
+                invalid["gate"]["evidence_refs"][0]["window_ms"] = [100, 101]
+                rejected = await session.call_tool("submit_scenario", {"request": invalid})
+                self.assertTrue(rejected.isError)
+                submitted = await session.call_tool("submit_scenario", {"request": prepared})
+                self.assertFalse(submitted.isError)
+                trial = self.client.wait(json.loads(submitted.content[0].text)["run_id"])
+                self.assertEqual(trial["reason_code"], "SEQUENCE_RECEIVED")
         asyncio.run(check())
 
 

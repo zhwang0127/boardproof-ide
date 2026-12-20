@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SubmitScenario",
+  "type": "object",
+  "required": [
+    "idempotency_key",
+    "project_id",
+    "build",
+    "fault",
+    "elf_sha256",
+    "flash_image_sha256"
+  ],
+  "properties": {
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "build": {
+      "enum": [
+        "baseline",
+        "candidate"
+      ]
+    },
+    "fault": {
+      "enum": [
+        "none",
+        "bridge_disconnect",
+        "cdc_disconnect",
+        "aux_replay",
+        "old_active",
+        "boot_reset"
+      ]
+    },
+    "elf_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "flash_image_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "gate": {
+      "type": "object",
+      "required": [
+        "evidence_refs",
+        "discriminating_predictions"
+      ],
+      "properties": {
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "run_id",
+              "channel",
+              "window_ms",
+              "event_ids"
+            ],
+            "properties": {
+              "run_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "channel": {
+                "enum": [
+                  "rig",
+                  "report_out",
+                  "aux_debug"
+                ]
+              },
+              "window_ms": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "event_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              }
+            },
+            "additionalProperties": false
+          },
+          "minItems": 1
+        },
+        "discriminating_predictions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "hypothesis",
+              "expected"
+            ],
+            "properties": {
+              "hypothesis": {
+                "type": "string",
+                "minLength": 1
+              },
+              "expected": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "minItems": 2
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "build": {
+            "const": "candidate"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "gate"
+        ]
+      }
+    }
+  ]
+}

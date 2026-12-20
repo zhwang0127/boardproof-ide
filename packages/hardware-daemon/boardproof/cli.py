@@ -9,21 +9,13 @@ from pathlib import Path
 
 import grpc
 
-from boardproof_harness.policy import example_gate
+from boardproof_core.application import ProjectCore
+from boardproof_core.evidence import verify
+from boardproof_core.project import Project
 from boardproof_knowledge.readers import import_keil, query_svd, stack_report
 from .build import build_firmware
 from .engine import Conflict, Engine
-from .evidence import export_file, verify
-from .project import Project
 from .rpc import Client, serve
-
-
-def run_build(project, client, build, fault, key, evidence=None):
-    client.project_health(project)
-    gate = example_gate(client.wait(evidence)) if evidence else None
-    request = project.request(build, fault, key, gate)
-    run = client.call("SubmitScenario", request)
-    return client.wait(run["run_id"])
 
 
 def run(args):
@@ -42,12 +34,13 @@ def run(args):
         return query_svd(project, args.peripheral, args.register)
     if args.command == "demo":
         with tempfile.TemporaryDirectory() as directory, closing(Engine(project, directory)) as engine, serve(engine, 0) as port:
-            client = Client(port)
-            old = run_build(project, client, "baseline", "none", "demo-baseline")
-            fixed = run_build(project, client, "candidate", "none", "demo-candidate", old["run_id"])
-            result = {"domain": "simulation", "baseline": old, "candidate": fixed}
+            core = ProjectCore(project, Client(port))
+            old = core.run("baseline", "none", "demo-baseline")
+            fixed = core.run("candidate", "none", "demo-candidate", old["run_id"])
+            result = {"domain": "simulation", "execution": fixed["execution"], "fix_status": "NOT_ASSESSED",
+                      "baseline": old, "candidate": fixed}
             if args.evidence_out:
-                result["evidence"] = export_file(client, project.manifest["project_id"], fixed["run_id"], args.evidence_out)
+                result["evidence"] = core.export(fixed["run_id"], args.evidence_out)
             return result
     if args.command == "serve":
         state = Path(args.state) if args.state else project.path(".boardproof")
@@ -58,18 +51,17 @@ def run(args):
             except KeyboardInterrupt:
                 pass
         return
-    client = Client(args.port)
+    core = ProjectCore(project, Client(args.port))
     if args.command == "export-run":
-        return export_file(client, project.manifest["project_id"], args.run_id, args.output)
+        return core.export(args.run_id, args.output)
     if args.command == "mcp":
         from .mcp_server import start
-        return start(project, client)
-    health = client.project_health(project)
+        return start(core)
     if args.command == "health":
-        return health
+        return core.health()
     if args.command == "result":
-        return client.call("GetRunResult", {"run_id": args.run_id})
-    return run_build(project, client, args.build, args.fault, args.key or uuid.uuid4().hex, args.evidence)
+        return core.result(args.run_id)
+    return core.run(args.build, args.fault, args.key or uuid.uuid4().hex, args.evidence)
 
 
 def main():

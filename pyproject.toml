@@ -13,8 +13,8 @@ dependencies = ["grpcio>=1.62,<2", "protobuf>=5,<8", "jsonschema>=4.21,<5", "mcp
 boardproof = "boardproof.cli:main"
 
 [tool.setuptools]
-packages = ["boardproof", "boardproof_knowledge", "boardproof_harness", "boardproof_contracts", "boardproof_playbooks"]
-package-dir = {boardproof = "packages/hardware-daemon/boardproof", boardproof_knowledge = "packages/knowledge-engine/boardproof_knowledge", boardproof_harness = "packages/harness-plugins/boardproof_harness", boardproof_contracts = "schemas", boardproof_playbooks = "playbooks"}
+packages = ["boardproof", "boardproof_core", "boardproof_knowledge", "boardproof_harness", "boardproof_contracts", "boardproof_playbooks"]
+package-dir = {boardproof_core = "packages/project-core/boardproof_core", boardproof = "packages/hardware-daemon/boardproof", boardproof_knowledge = "packages/knowledge-engine/boardproof_knowledge", boardproof_harness = "packages/harness-plugins/boardproof_harness", boardproof_contracts = "schemas", boardproof_playbooks = "playbooks"}
 
 [tool.setuptools.package-data]
 boardproof_contracts = ["*.json", "*.proto"]

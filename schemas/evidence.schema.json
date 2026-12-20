@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "BoardProof simulation evidence v1",
+  "title": "BoardProof simulation evidence v1 and v2",
   "type": "object",
   "properties": {
     "format": {
-      "const": "boardproof.simulation-evidence/v1"
+      "enum": ["boardproof.simulation-evidence/v1", "boardproof.simulation-evidence/v2"]
     },
     "sha256": {
       "type": "string",

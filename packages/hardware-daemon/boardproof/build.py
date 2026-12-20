@@ -12,7 +12,7 @@ from pathlib import Path
 
 from boardproof_knowledge.firmware import map_regions, verify_image
 from boardproof_knowledge.readers import select_keil_target
-from .project import digest
+from boardproof_core.contracts import digest
 
 
 def keil_tools(root=None):
@@ -130,7 +130,8 @@ def build_firmware(project, root=None):
     image = verify_image(elf, binary)
     compiler = re.search(r"Using Compiler '([^']+)'", output)
     regions = map_regions(read_output(map_file))
-    report = {"build_id": out.name, "target": name, "device": device, "project_id": project.manifest["project_id"],
+    report = {"artifact_kind": "keil_elf_bin", "runtime_build_id": None,
+              "build_id": out.name, "target": name, "device": device, "project_id": project.manifest["project_id"],
               "design_revision": project.manifest["eda_design"]["design_revision"],
               "manifest_sha256": project.fingerprint, "keil_project_sha256": digest(original),
               "compiler": tools["compiler"], "compiler_version": compiler[1] if compiler else None,

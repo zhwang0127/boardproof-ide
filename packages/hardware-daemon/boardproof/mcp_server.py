@@ -2,38 +2,41 @@ from mcp.server.fastmcp import FastMCP
 
 from boardproof_harness.policy import RULES, context
 from boardproof_knowledge.readers import query_svd
-from .evidence import collect, verify
+from boardproof_core.application import ProjectCore
 
 
-def start(project, client):
+def start(core: ProjectCore):
+    project = core.project
     server = FastMCP("BoardProof", instructions=RULES + " Start with inspect_rig_health and project_context.")
 
     @server.tool()
     def inspect_rig_health() -> dict:
         """Read simulated rig identity checks, active lease and disposition."""
-        return client.project_health(project)
+        return core.health()
 
     @server.tool()
     def submit_scenario(request: dict) -> dict:
         """Submit a schema-validated, idempotent reconnect experiment."""
-        client.project_health(project)
-        return client.call("SubmitScenario", request)
+        return core.submit(request)
 
     @server.tool()
     def get_run_result(run_id: str) -> dict:
         """Read phase, evidence, channel counters and a completed run's verdict."""
-        client.project_health(project)
-        return client.call("GetRunResult", {"run_id": run_id})
+        return core.result(run_id)
 
     @server.tool()
     def verify_run_evidence(run_id: str) -> dict:
         """Recheck a completed simulated run and its cited baselines from pinned records."""
-        return verify(collect(client, project.manifest["project_id"], run_id))
+        return core.verify_run(run_id)
 
     @server.tool()
     def prepare_scenario(build: str, fault: str, idempotency_key: str, gate: dict | None = None) -> dict:
-        """Hash the local simulation artifacts and prepare a request for review."""
-        return project.request(build, fault, idempotency_key, gate)
+        """Prepare a v2 JSON model plan. A candidate cites a complete baseline via rig.peer_ready
+        over the full 8000 ms window. Each discriminating_predictions item needs hypothesis,
+        expected and condition {observable: report_link_lost or report_sample_seen,
+        equals: boolean}. Predict opposite values for the same observable.
+        """
+        return core.prepare(build, fault, idempotency_key, gate)
 
     @server.tool()
     def query_register_svd(peripheral: str, register: str) -> dict:

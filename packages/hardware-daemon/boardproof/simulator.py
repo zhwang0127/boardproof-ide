@@ -1,24 +1,9 @@
-"""Virtual time and synthetic channels. The oracle only sees the captured observations."""
+"""Virtual time and synthetic channels for the JSON model only."""
 import json
-from dataclasses import dataclass, field
 
-RECONNECT_WINDOW_MS = 8000
+from boardproof_core.reconnect import Capture, RECONNECT_WINDOW_MS, judge, precheck
 
-
-@dataclass
-class Capture:
-    events: list = field(default_factory=list)
-    health: dict = field(default_factory=lambda: {
-        channel: {"daemon_ringbuffer_dropped_bytes": 0, "disconnect_events": 0}
-        for channel in ("report_out", "aux_debug")})
-
-    def add(self, channel, at_ms, kind, value=None):
-        self.events.append(dict(id=f"e{len(self.events) + 1}", channel=channel,
-                                at_ms=at_ms, kind=kind, value=value))
-
-    @property
-    def peer_ready_at(self):
-        return next((e["at_ms"] for e in self.events if e["channel"] == "rig" and e["kind"] == "peer_ready"), None)
+__all__ = ["VirtualBench", "Capture", "RECONNECT_WINDOW_MS", "judge", "precheck"]
 
 
 class VirtualBench:
@@ -52,38 +37,3 @@ class VirtualBench:
             for i, value in enumerate(sequence):
                 capture.add("report_out", 120 + i, "sample", value)
         capture.add("rig", peer_ready_at + RECONNECT_WINDOW_MS, "capture_closed")
-
-
-def precheck(capture, nonce, expected):
-    if any(e["kind"] == "reset_loop" for e in capture.events):
-        return None, ("FIRMWARE_FAIL", "COMPLETE", "READY", "Repeated resets during startup")
-    for event in capture.events:
-        if event["channel"] == "report_out" and event["kind"] == "boot_response":
-            reply = event["value"]
-            if reply["nonce"] == nonce:
-                if reply["build_id"] == expected:
-                    return expected, None
-                return reply["build_id"], ("ACTIVE_IMAGE_MISMATCH", "COMPLETE", "READY", "Active build differs")
-    return None, ("INCONCLUSIVE", "INSUFFICIENT", "READY", "No fresh boot response")
-
-
-def judge(capture, challenge, ready, window):
-    health = capture.health["report_out"]
-    if health["disconnect_events"] or health["daemon_ringbuffer_dropped_bytes"]:
-        alive = any(e["kind"] == "independent_heartbeat" and e["channel"] == "rig" for e in capture.events)
-        external = any(e["kind"] == "disconnect" and e["value"] == "bridge_disconnect"
-                       and e["channel"] == "report_out" for e in capture.events)
-        if alive and external:
-            return "RIG_FAULT", "PARTIAL", "OFFLINE_MANUAL_INTERVENTION", "External bridge lost while target was alive"
-        return "INCONCLUSIVE", "INSUFFICIENT", "OFFLINE_MANUAL_INTERVENTION", "Required channel unavailable"
-    if ready is None:
-        return "INCONCLUSIVE", "INSUFFICIENT", "READY", "Peer readiness was not observed"
-    samples = [e["value"] for e in capture.events if e["channel"] == "report_out"
-               and e["kind"] == "sample" and ready <= e["at_ms"] <= ready + window]
-    if samples == challenge:
-        return "PASS", "COMPLETE", "READY", "Ordered fresh samples arrived on report_out"
-    closed = any(e["channel"] == "rig" and e["kind"] == "capture_closed" and e["at_ms"] >= ready + window
-                 for e in capture.events)
-    if not closed:
-        return "INCONCLUSIVE", "PARTIAL", "READY", "Observation ended before deadline"
-    return "FIRMWARE_FAIL", "COMPLETE", "READY", "Required sequence missing at peer-ready deadline"

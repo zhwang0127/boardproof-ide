@@ -68,6 +68,8 @@ class FirmwareBuildTests(unittest.TestCase):
         self.assertEqual(first["image"]["load_address"], hex(ELF_BASE))
         self.assertTrue(first["warnings"])
         record = json.loads(Path(first["receipt"]).read_text("utf-8"))
+        self.assertEqual(record["artifact_kind"], "keil_elf_bin")
+        self.assertIsNone(record["runtime_build_id"])
         for filename, meta in record["artifacts"].items():
             content = (Path(first["build_directory"]) / filename).read_bytes()
             self.assertEqual((len(content), hashlib.sha256(content).hexdigest()), (meta["bytes"], meta["sha256"]))

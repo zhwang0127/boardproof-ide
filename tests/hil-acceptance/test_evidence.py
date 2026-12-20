@@ -90,7 +90,7 @@ class EvidenceTests(unittest.TestCase):
                 elif change == "wal":
                     entry["actions"].pop()
                 elif change == "blob":
-                    payload["artifacts"][result["flash_image_sha256"]] = "YQ=="
+                    payload["artifacts"][result["model_sha256"]] = "YQ=="
                 elif change == "gate":
                     request = entry["inputs"]["request"]
                     request["gate"]["evidence_refs"][0]["event_ids"] = ["missing"]
@@ -109,8 +109,11 @@ class EvidenceTests(unittest.TestCase):
             db.execute("DROP TABLE run_inputs")  # Recreate the pre-snapshot on-disk layout.
         with self.bench() as (_, client):
             self.assertEqual(self.run_case(client)["run_id"], old["run_id"])
-            fixed = self.run_case(client, "candidate", gate=example_gate(old))
-            doc = collect(client, self.project_id, fixed["run_id"])
+            doc = collect(client, self.project_id, old["run_id"])
+            with self.assertRaises(grpc.RpcError) as rejected:
+                self.run_case(client, "candidate", gate=example_gate(old))
+            self.assertEqual(rejected.exception.code(), grpc.StatusCode.INVALID_ARGUMENT)
+            self.assertIn("complete v2 baseline", rejected.exception.details())
         self.assertIsNone(doc["payload"]["runs"][old["run_id"]]["inputs"])
         summary = verify(doc)
         self.assertEqual(summary["verification"], "PARTIAL")

@@ -1,8 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "RunResult",
+  "title": "RunResult (sensor-reconnect/v2)",
   "type": "object",
   "required": [
+    "scenario",
+    "execution",
+    "artifact_kind",
+    "build",
+    "fault",
+    "reason_code",
     "run_id",
     "domain",
     "project_id",
@@ -11,8 +17,8 @@
     "observed_build_id",
     "manifest_sha256",
     "request_digest",
-    "elf_sha256",
-    "flash_image_sha256",
+    "symbols_sha256",
+    "model_sha256",
     "challenge",
     "peer_ready_at",
     "deadline_ms",
@@ -24,6 +30,46 @@
     "reason"
   ],
   "properties": {
+    "scenario": {
+      "const": "sensor-reconnect/v2"
+    },
+    "execution": {
+      "const": "scenario_model"
+    },
+    "artifact_kind": {
+      "const": "simulation_json"
+    },
+    "build": {
+      "enum": [
+        "baseline",
+        "candidate"
+      ]
+    },
+    "fault": {
+      "enum": [
+        "none",
+        "bridge_disconnect",
+        "cdc_disconnect",
+        "aux_replay",
+        "old_active",
+        "boot_reset"
+      ]
+    },
+    "reason_code": {
+      "enum": [
+        "BOOT_RESET",
+        "IMAGE_MISMATCH",
+        "NO_BOOT_RESPONSE",
+        "BRIDGE_LOST",
+        "REPORT_UNAVAILABLE",
+        "NO_PEER_READY",
+        "SEQUENCE_RECEIVED",
+        "CAPTURE_INCOMPLETE",
+        "RECONNECT_TIMEOUT",
+        "DAEMON_RESTART",
+        "ADAPTER_ERROR"
+      ]
+    },
     "run_id": {
       "type": "string",
       "minLength": 1
@@ -57,11 +103,11 @@
       "type": "string",
       "pattern": "^[a-f0-9]{64}$"
     },
-    "elf_sha256": {
+    "symbols_sha256": {
       "type": "string",
       "pattern": "^[a-f0-9]{64}$"
     },
-    "flash_image_sha256": {
+    "model_sha256": {
       "type": "string",
       "pattern": "^[a-f0-9]{64}$"
     },
@@ -69,9 +115,12 @@
       "type": "array",
       "items": {
         "type": "integer",
-        "minimum": 0
+        "minimum": 1,
+        "maximum": 65535
       },
-      "minItems": 3
+      "minItems": 3,
+      "maxItems": 3,
+      "uniqueItems": true
     },
     "peer_ready_at": {
       "type": [

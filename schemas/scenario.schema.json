@@ -1,16 +1,33 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "SubmitScenario",
+  "title": "SubmitScenario (sensor-reconnect/v2)",
   "type": "object",
   "required": [
+    "scenario",
+    "execution",
+    "artifact_kind",
+    "manifest_sha256",
     "idempotency_key",
     "project_id",
     "build",
     "fault",
-    "elf_sha256",
-    "flash_image_sha256"
+    "symbols_sha256",
+    "model_sha256"
   ],
   "properties": {
+    "scenario": {
+      "const": "sensor-reconnect/v2"
+    },
+    "execution": {
+      "const": "scenario_model"
+    },
+    "artifact_kind": {
+      "const": "simulation_json"
+    },
+    "manifest_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
     "idempotency_key": {
       "type": "string",
       "minLength": 1,
@@ -36,11 +53,11 @@
         "boot_reset"
       ]
     },
-    "elf_sha256": {
+    "symbols_sha256": {
       "type": "string",
       "pattern": "^[a-f0-9]{64}$"
     },
-    "flash_image_sha256": {
+    "model_sha256": {
       "type": "string",
       "pattern": "^[a-f0-9]{64}$"
     },
@@ -102,7 +119,8 @@
             "type": "object",
             "required": [
               "hypothesis",
-              "expected"
+              "expected",
+              "condition"
             ],
             "properties": {
               "hypothesis": {
@@ -112,6 +130,25 @@
               "expected": {
                 "type": "string",
                 "minLength": 1
+              },
+              "condition": {
+                "type": "object",
+                "properties": {
+                  "observable": {
+                    "enum": [
+                      "report_link_lost",
+                      "report_sample_seen"
+                    ]
+                  },
+                  "equals": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "observable",
+                  "equals"
+                ],
+                "additionalProperties": false
               }
             },
             "additionalProperties": false
@@ -136,6 +173,13 @@
         "required": [
           "gate"
         ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "gate"
+          ]
+        }
       }
     }
   ]

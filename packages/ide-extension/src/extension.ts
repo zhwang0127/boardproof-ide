@@ -48,10 +48,18 @@ function show(title: string, data: Row): void {
     const panel = vscode.window.createWebviewPanel("boardproof.bench", title, vscode.ViewColumn.Active,
         {enableScripts: false, localResourceRoots: [], enableCommandUris: buildDir ? ["vscode.open"] : false});
     const events = Array.isArray(data.events) ? data.events as Row[] : [];
-    const summary = Object.entries(data).filter(([key]) => !["events", "regions", "artifacts", "runs"].includes(key));
+    const summary = Object.entries(data).filter(([key]) => !["events", "regions", "artifacts", "runs", "prediction_checks"].includes(key));
     const runs = Array.isArray(data.runs) ? data.runs as Row[] : [];
     const evidence = runs.length ? "<h2>实验复核</h2>" +
         table(["实验 ID", "实验判定", "复核结果"], runs.map(r => [r.run_id, r.verdict, r.check])) : "";
+    const scope = data.execution === "scenario_model" || data.domain === "simulation"
+        ? "<div>场景模型 · 仅验证模拟事件，未运行 Keil 镜像或实板。</div>"
+        : data.artifact_kind === "keil_elf_bin" ? "<div>Keil 构建 · 已校验 ELF 和 BIN，板端运行身份待核对。</div>" : "";
+    const checks = Array.isArray(data.prediction_checks) ? data.prediction_checks as Row[] : [];
+    const predictions = checks.length ? "<h2>基线观测与假设</h2>" +
+        table(["基线 ID", "假设", "观测项", "预测值", "实际值", "是否符合"], checks.map(p =>
+            [p.run_id, p.hypothesis, p.observable, p.predicted, p.actual, p.matches ? "符合" : "不符"])) +
+        "<div>观测与预测一致仍需进一步测量才能确认根因。</div>" : "";
     let buildDetails = "";
     if (buildDir) {
         const regions = (data.regions ?? []) as Row[];
@@ -75,7 +83,7 @@ function show(title: string, data: Row): void {
       th,td{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid var(--vscode-panel-border);overflow-wrap:anywhere}
       th{color:var(--vscode-descriptionForeground)}p{font:16px var(--vscode-editor-font-family)}</style></head>
       <body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(data.verification ?? data.verdict ?? data.rig_disposition ?? data.target)}</p>
-      ${buildDetails}${timeline}${evidence}<h2>详细信息</h2>${table(["字段", "值"], summary)}</body></html>`;
+      ${scope}${buildDetails}${timeline}${evidence}${predictions}<h2>详细信息</h2>${table(["字段", "值"], summary)}</body></html>`;
 }
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -122,14 +130,14 @@ export function activate(context: vscode.ExtensionContext): void {
         if (!choice) { return; }
         const args = ["--build", choice.build, "--fault", choice.fault];
         if (choice.build === "candidate") {
-            const id = await vscode.window.showInputBox({prompt: "输入旧固件失败实验的 run_id",
+            const id = await vscode.window.showInputBox({prompt: "输入重连超时基线的 run_id",
                 value: context.workspaceState.get("baseline")});
             if (!id?.trim()) { return; }
             args.push("--evidence", id.trim());
         }
         const result = await call(w, "run", ...args);
         await context.workspaceState.update("lastRun", result.run_id);
-        if (choice.build === "baseline" && result.verdict === "FIRMWARE_FAIL") {
+        if (choice.build === "baseline" && result.reason_code === "RECONNECT_TIMEOUT" && result.fault === "none") {
             await context.workspaceState.update("baseline", result.run_id);
         }
         show("模拟实验证据", result);
