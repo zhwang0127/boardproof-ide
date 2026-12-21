@@ -18,11 +18,11 @@ function workspace(verifyFileOnly = false): Workspace {
 }
 
 async function call(w: Workspace, command: string, ...args: string[]): Promise<Row> {
-    const project = command === "verify-evidence" ? [] : ["--project", w.cwd];
+    const project = ["verify-evidence", "devices", "identify"].includes(command) ? [] : ["--project", w.cwd];
     const flags = ["health", "result", "run", "export-run"].includes(command) ? ["--port", String(w.port)] : [];
     try {
         const reply = await execute(w.python, ["-m", "boardproof.cli", command, ...project, ...flags, ...args],
-            {cwd: w.cwd, env: {...process.env, PYTHONUTF8: "1"}, timeout: ["build", "check-arm"].includes(command) ? 0 : 20000,
+            {cwd: w.cwd, env: {...process.env, PYTHONUTF8: "1"}, timeout: ["build", "check-arm"].includes(command) ? 0 : ["pcb", "drc"].includes(command) ? 135000 : 20000,
                 maxBuffer: 2 * 1024 * 1024});
         return JSON.parse(reply.stdout);
     } catch (error) {
@@ -51,7 +51,21 @@ function show(title: string, data: Row): void {
     const panel = vscode.window.createWebviewPanel("boardproof.bench", title, vscode.ViewColumn.Active,
         {enableScripts: false, localResourceRoots: [], enableCommandUris: buildDir ? ["vscode.open"] : false});
     const events = Array.isArray(data.events) ? data.events as Row[] : [];
-    const summary = Object.entries(data).filter(([key]) => !["events", "regions", "artifacts", "runs", "prediction_checks", "observation"].includes(key));
+    const summary = Object.entries(data).filter(([key]) => !["events", "regions", "artifacts", "runs", "prediction_checks", "observation", "facts", "serial_ports", "stlink", "report"].includes(key));
+    let extra = "";
+    if (Array.isArray(data.facts)) {
+        extra += "<h2>焊盘与网络</h2><div>" + escapeHtml(data.coordinates) + "</div>" +
+            table(["位号", "焊盘", "网络", "X", "Y", "来源"], data.facts.map(
+                p => [p.ref, p.pad, p.net, p.x, p.y, p.sources]));
+    }
+    if (Array.isArray(data.stlink) && Array.isArray(data.serial_ports)) {
+        extra += "<h2>ST-Link</h2>" + table(["序列号", "设备"], data.stlink.map(p => [p.probe_serial, p.description])) +
+            "<h2>串口</h2>" + table(["端口", "设备", "USB 序列号"], data.serial_ports.map(p => [p.device, p.description, p.serial_number]));
+    }
+    if (data.report) {
+        const report = data.report as Row;
+        extra += "<h2>KiCad DRC</h2>" + table(["分组", "记录"], Object.entries(report));
+    }
     const runs = Array.isArray(data.runs) ? data.runs as Row[] : [];
     const evidence = runs.length ? "<h2>实验复核</h2>" +
         table(["实验 ID", "实验判定", "复核结果"], runs.map(r => [r.run_id, r.verdict, r.check])) : "";
@@ -98,8 +112,8 @@ function show(title: string, data: Row): void {
       h1{font-size:26px;font-weight:600}h2{font-size:18px;margin-top:26px}table{border-collapse:collapse;width:100%}
       th,td{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid var(--vscode-panel-border);overflow-wrap:anywhere}
       th{color:var(--vscode-descriptionForeground)}p{font:16px var(--vscode-editor-font-family)}</style></head>
-      <body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(data.verification ?? data.verdict ?? data.rig_disposition ?? data.target)}</p>
-      ${scope}${buildDetails}${timeline}${evidence}${predictions}<h2>详细信息</h2>${table(["字段", "值"], summary)}</body></html>`;
+      <body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(data.verification ?? data.verdict ?? data.rig_disposition ?? data.target ?? data.source ?? data.device_id ?? data.domain)}</p>
+      ${scope}${extra}${buildDetails}${timeline}${evidence}${predictions}<h2>详细信息</h2>${table(["字段", "值"], summary)}</body></html>`;
 }
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -109,6 +123,35 @@ export function activate(context: vscode.ExtensionContext): void {
             catch (error) { await vscode.window.showErrorMessage("BoardProof · " + (error as Error).message); }
         }));
     }
+    register("devices", async w => show("已发现的设备", await call(w, "devices")));
+    register("identify", async w => {
+        const found = await call(w, "devices");
+        const probes = found.stlink as Row[];
+        if (!probes.length) { show("未发现可访问的 ST-Link", found); return; }
+        const probe = await vscode.window.showQuickPick(probes.map(p => String(p.probe_serial)),
+            {title: "选择 ST-Link，连接并读取身份"});
+        if (probe) { show("芯片身份", await call(w, "identify", "--probe", probe)); }
+    });
+    register("pcb", async w => {
+        const mode = await vscode.window.showQuickPick(["工程清单", "工程内的板图文件", "嘉立创 EDA 当前窗口"],
+            {title: "选择 PCB 资料来源"});
+        if (!mode) { return; }
+        const args: string[] = [];
+        if (mode === "工程内的板图文件") {
+            const files = await vscode.window.showOpenDialog({canSelectMany: false, defaultUri: vscode.Uri.file(w.cwd),
+                filters: {"PCB": ["kicad_pcb", "epro2", "epru"]}});
+            if (!files?.length) { return; }
+            args.push("--file", files[0].fsPath);
+        } else if (mode === "嘉立创 EDA 当前窗口") {
+            args.push("--easyeda-live");
+        }
+        const query = await vscode.window.showInputBox({prompt: "输入网络名、@位号或 #焊盘，例如 I2C1_SCL、@TP5、#U3.1。留空查看全部"});
+        if (query === undefined) { return; }
+        if (query.trim()) { args.push(query.startsWith("@") ? "--ref" : query.startsWith("#") ? "--trace" : "--net",
+            query.trim().replace(/^[@#]/, "")); }
+        show("PCB 网络查询", await call(w, "pcb", ...args));
+    });
+    register("drc", async w => show("KiCad 规则检查", await call(w, "drc")));
     register("health", async w => show("模拟台架状态", await call(w, "health")));
     register("importKeil", async w => show("Keil 导入结果", await call(w, "import-keil")));
     register("checkArm", async w => {

@@ -2,11 +2,30 @@
 
 面向 MCU 板级开发的 AI 原生 IDE 原型。第一个可复验场景是 Rev.B 传感器在对端掉线重连后停止上报。VS Code 工作台和 DeepSeek Harness 的 MCP 工具共用一个本地台架服务。
 
+## 接入实板与板图
+
+[硬件和 EDA 使用指南](docs/hardware-eda.md) 包含实例绑定、实板服务、烧录确认、复位、故障恢复和 PCB 查询。以下命令在仓库根目录执行。设备枚举无须打开工程或连接目标芯片。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[arm,hardware]"
+.\.venv\Scripts\boardproof devices
+```
+
+| 入口 | 功能 |
+| --- | --- |
+| `devices`、`identify` | 发现 ST-Link、串口，按探针序列号读取芯片身份 |
+| `rig-serve`、`rig-status` | 启动独占的实板服务并检查绑定，默认只读 |
+| `flash`、`reset`、`acknowledge` | 按构建编号烧录并回读，单独复位，人工核对不确定的动作 |
+| `pcb` | 读取嘉立创 EDA、KiCad 板图，按网络、位号或焊盘追踪连接 |
+| `drc` | 调用本机 kicad-cli 运行 PCB 规则检查 |
+
+实板服务与模拟台架使用独立端口。仓库示例使用虚拟绑定，无法直接烧录。实板操作尚未在连接的开发板上验收。
+
 ## 工程内核与验收范围
 
 [工程内核](packages/project-core/boardproof_core) 负责读取工程、准备实验、校验候选条件、查询结果和离线复核。VS Code 通过 CLI 调用，与 MCP 共用 `ProjectCore`。台架服务独立持有 SQLite、采集与动作日志，受理时会重新核对本机固定的基线记录。插件只提供排障提示和工具界面。[架构提案与迁移顺序](docs/architecture.md)
 
-当前支持两种执行方式。复核摘要中的 `VERIFIED` 表示记录可以按相应规则重算。两种方式均未执行实板实验，`fix_status` 保持 `NOT_ASSESSED`。
+目前自动重连判定支持两种执行方式。复核摘要中的 `VERIFIED` 表示记录可以按相应规则重算。两种方式均未执行实板实验，`fix_status` 保持 `NOT_ASSESSED`。
 
 | 命令 | 执行输入 | PASS 的含义 |
 | --- | --- | --- |
@@ -147,6 +166,8 @@ Get-Content -LiteralPath $build.receipt
 | `inspect_rig_health` | 查看板卡版本、序列号、设备标识与占用状态 |
 | `prepare_scenario` / `submit_scenario` | 计算本地制品摘要、校验门禁并提交实验 |
 | `get_run_result` | 返回阶段、事件及独立的 verdict、evidence_status 和 rig_disposition |
+| `discover_devices` | 只读枚举本机探针和串口，不连接芯片 |
+| `query_board_pads` | 在工程清单指定的板图中查询网络、位号或追踪焊盘 |
 | `check_arm_build` | 按本地 `build_id` 仿真已编译的 Rev.B 镜像，无需启动台架或调用 Keil |
 | `verify_run_evidence` | 读取已完成实验及其引用，回传复核摘要、各轮判定与缺口 |
 
@@ -168,10 +189,10 @@ python -m unittest discover -s tests/firmware-build -v
 
 | 层 | 已实现 | 后续里程碑 |
 | --- | --- | --- |
-| 工作台 | TypeScript 扩展、Keil 导入与 AC6 编译链接、产物回查、台架状态和事件视图 | 实板下载、调试桥接、PCB 高亮与人工回执 |
+| 工作台 | TypeScript 扩展、Keil 导入与 AC6 编译链接、产物回查、台架状态和事件视图 | 实板调试桥接、PCB 高亮与人工回执 |
 | AI 编排 | Harness MCP 客户端配置、工具服务、分层上下文和事件级门禁 | 真实模型会话验收、诊断构建 Diff、HITL 挂起和恢复 |
-| 工程资料 | Manifest、SVD 查询、armlink 内存区域和 GCC 函数栈帧报告 | KiCad 网络与坐标索引、手册/勘误检索和调用图 |
+| 工程资料 | Manifest、SVD 查询、armlink 内存区域和 GCC 函数栈帧报告 | 手册/勘误检索、引脚复用关联和调用图 |
 | 工程内核 | 共享实验用例、按版本重算、固定 Rev.B 本地源码、按构建记录验证镜像 | 持久化调查任务、外部工具与 Pack 依赖快照 |
-| 台架 | 回环 gRPC、模拟设备、崩溃恢复、可离线复核的实验证据与三维判定 | ST-Link/UART/电源适配、流式采集、取证冻结和六轮实板 HIL |
+| 台架 | 回环 gRPC、模拟设备、崩溃恢复、可离线复核的实验证据与三维判定 | UART 流式采集、电源驱动、取证冻结和六轮实板 HIL |
 
 [示例工程](examples/rev-b) · [数据契约](schemas) · [工作台](packages/ide-extension) · [台架服务](packages/hardware-daemon) · [资料引擎](packages/knowledge-engine)

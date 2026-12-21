@@ -39,6 +39,18 @@ def start(core: ProjectCore):
         return core.prepare(build, fault, idempotency_key, gate)
 
     @server.tool()
+    def discover_devices() -> dict:
+        """List physical ST-Link probes and serial port metadata. Does not attach or reset."""
+        from .stlink import devices
+        return devices()
+
+    @server.tool()
+    def query_board_pads(net: str | None = None, ref: str | None = None, trace: str | None = None) -> dict:
+        """Read the configured project PCB, filter by net or reference, or trace U3.1 to all peers."""
+        from boardproof_knowledge.pcb import board
+        return board(project, net=net, ref=ref, trace=trace)
+
+    @server.tool()
     def check_arm_build(build_id: str) -> dict:
         """Emulate an already pinned Rev.B Keil image from this project. No rebuild or hardware access."""
         from boardproof_core.arm import check_arm

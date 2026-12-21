@@ -9,3 +9,8 @@ service Bench {
   rpc GetRunEvidence(google.protobuf.StringValue) returns (google.protobuf.StringValue);
   rpc InspectRigHealth(google.protobuf.StringValue) returns (google.protobuf.StringValue);
 }
+
+// Separate local-only listener. The simulation service never registers this method.
+service PhysicalRig {
+  rpc Perform(google.protobuf.StringValue) returns (google.protobuf.StringValue);
+}

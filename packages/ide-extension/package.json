@@ -18,6 +18,10 @@
   },
   "contributes": {
     "commands": [
+      {"command": "boardproof.devices", "title": "BoardProof: 发现 ST-Link 和串口"},
+      {"command": "boardproof.identify", "title": "BoardProof: 读取 STM32 芯片身份"},
+      {"command": "boardproof.pcb", "title": "BoardProof: 查询嘉立创 EDA 或 KiCad 板图"},
+      {"command": "boardproof.drc", "title": "BoardProof: 运行 KiCad PCB 规则检查"},
       {
         "command": "boardproof.health",
         "title": "BoardProof: 查看台架状态"
